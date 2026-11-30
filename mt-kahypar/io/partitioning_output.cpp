@@ -438,6 +438,9 @@ namespace mt_kahypar::io {
     if ( context.partition.objective != Objective::l2 ) {
       printKeyValue(Objective::l2, metrics::quality(hypergraph, Objective::l2));
     }
+    if ( context.partition.objective != Objective::combined ) {
+      printKeyValue(Objective::combined, metrics::quality(hypergraph, Objective::combined));
+    }
     if ( context.partition.objective != Objective::km1 && !PartitionedHypergraph::is_graph ) {
       printKeyValue(Objective::km1, metrics::quality(hypergraph, Objective::km1));
     }
@@ -521,12 +524,12 @@ namespace mt_kahypar::io {
     using MCol = std::vector<MCell>;
     std::vector<MCol> positive_gains(k, MCol(k, MCell(0)));
 
-    tbb::enumerable_thread_specific<std::vector<Gain>> local_gain(k, 0);
+    tbb::enumerable_thread_specific<std::vector<HyperedgeWeight>> local_gain(k, 0);
     hypergraph.doParallelForAllNodes([&](const HypernodeID hn) {
       // Calculate gain to all blocks of the partition
-      std::vector<Gain>& tmp_scores = local_gain.local();
+      std::vector<HyperedgeWeight>& tmp_scores = local_gain.local();
       const PartitionID from = hypergraph.partID(hn);
-      Gain internal_weight = 0;
+      HyperedgeWeight internal_weight = 0;
       for (const HyperedgeID& he : hypergraph.incidentEdges(hn)) {
         HypernodeID pin_count_in_from_part = hypergraph.pinCountInPart(he, from);
         HyperedgeWeight he_weight = hypergraph.edgeWeight(he);
@@ -544,7 +547,7 @@ namespace mt_kahypar::io {
 
       for (PartitionID to = 0; to < k; ++to) {
         if (from != to) {
-          Gain score = tmp_scores[to] + internal_weight;
+          HyperedgeWeight score = tmp_scores[to] + internal_weight;
           if ( score < 0 ) {
             positive_gains[from][to] += std::abs(score);
           }

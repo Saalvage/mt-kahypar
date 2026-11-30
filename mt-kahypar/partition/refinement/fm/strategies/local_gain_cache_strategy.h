@@ -92,7 +92,7 @@ public:
     const PartitionID pv = phg.partID(v);
     ASSERT(vertexPQs[pv].contains(v));
     const PartitionID designatedTargetV = sharedData.targetPart[v];
-    Gain gain = 0;
+    Gain gain = {};
     PartitionID newTarget = kInvalidPartition;
 
     // Note: During gain updates, we ignore the balance constraint for determining the best target block.
@@ -201,7 +201,7 @@ private:
 
   template<typename PartitionedHypergraph, typename GainCache>
   MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
-  std::pair<PartitionID, HyperedgeWeight> computeBestTargetBlock(const PartitionedHypergraph& phg,
+  std::pair<PartitionID, Gain> computeBestTargetBlock(const PartitionedHypergraph& phg,
                                                                  const GainCache& gain_cache,
                                                                  const HypernodeID u,
                                                                  const PartitionID from,
@@ -230,7 +230,7 @@ private:
 
   template<typename PartitionedHypergraph, typename GainCache>
   MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
-  std::pair<PartitionID, HyperedgeWeight> bestOfThree(const PartitionedHypergraph& phg,
+  std::pair<PartitionID, Gain> bestOfThree(const PartitionedHypergraph& phg,
                                                       const GainCache& gain_cache,
                                                       HypernodeID u,
                                                       PartitionID from,

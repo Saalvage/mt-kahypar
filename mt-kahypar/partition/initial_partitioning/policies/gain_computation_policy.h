@@ -40,7 +40,7 @@ class CutGainPolicy {
  using PartitionedHypergraph = typename TypeTraits::PartitionedHypergraph;
 
  public:
-  static inline Gain calculateGain(const PartitionedHypergraph& hypergraph,
+  static inline HyperedgeWeight calculateGain(const PartitionedHypergraph& hypergraph,
                                    const HypernodeID hn,
                                    const PartitionID to) {
     if ( hypergraph.partID(hn) == kInvalidPartition ) {
@@ -50,13 +50,13 @@ class CutGainPolicy {
     }
   }
 
-  static inline Gain calculateGainForInvalidBlock(const PartitionedHypergraph& hypergraph,
+  static inline HyperedgeWeight calculateGainForInvalidBlock(const PartitionedHypergraph& hypergraph,
                                                   const HypernodeID hn,
                                                   const PartitionID to) {
     ASSERT(hypergraph.partID(hn) == kInvalidPartition);
     ASSERT(to != kInvalidPartition);
 
-    Gain gain = 0;
+    HyperedgeWeight gain = 0;
     for ( const HyperedgeID& he : hypergraph.incidentEdges(hn) ) {
       if ( hypergraph.connectivity(he) == 1 && hypergraph.pinCountInPart(he, to) == 0 ) {
         gain -= hypergraph.edgeWeight(he);
@@ -65,14 +65,14 @@ class CutGainPolicy {
     return gain;
   }
 
-  static inline Gain calculateGainForValidBlock(const PartitionedHypergraph& hypergraph,
+  static inline HyperedgeWeight calculateGainForValidBlock(const PartitionedHypergraph& hypergraph,
                                                 const HypernodeID hn,
                                                 const PartitionID to) {
     ASSERT(hypergraph.partID(hn) != kInvalidPartition);
     ASSERT(hypergraph.partID(hn) != to);
     ASSERT(to != kInvalidPartition);
 
-    Gain gain = 0;
+    HyperedgeWeight gain = 0;
     const PartitionID from = hypergraph.partID(hn);
     for ( const HyperedgeID& he : hypergraph.incidentEdges(hn) ) {
       if ( hypergraph.edgeSize(he) > 1 ) {
@@ -153,7 +153,7 @@ class CutGainPolicy {
           for ( const HypernodeID& pin : hypergraph.pins(he) ) {
             for ( PartitionID block = 0; block < hypergraph.k(); ++block ) {
               if ( pin != hn && block != to && pq.contains(pin, block) ) {
-                pq.updateKeyBy(pin, block, -he_weight);
+                pq.updateKeyBy(pin, block, {-he_weight, 0.});
               }
             }
           }
@@ -164,7 +164,7 @@ class CutGainPolicy {
             if ( block == to || hypergraph.pinCountInPart(he, block) == 0 ) {
               for ( const HypernodeID& pin : hypergraph.pins(he) ) {
                 if ( pin != hn && pq.contains(pin, block) ) {
-                  pq.updateKeyBy(pin, block, he_weight);
+                  pq.updateKeyBy(pin, block, {he_weight, 0.});
                 }
               }
             }
@@ -200,7 +200,7 @@ class CutGainPolicy {
           for ( const HypernodeID& pin : hypergraph.pins(he) ) {
             for ( PartitionID block = 0; block < hypergraph.k(); ++block ) {
               if ( pin != hn && block != from && pq.contains(pin, block) ) {
-                pq.updateKeyBy(pin, block, he_weight);
+                pq.updateKeyBy(pin, block, {he_weight, 0.});
               }
             }
           }
@@ -213,7 +213,7 @@ class CutGainPolicy {
           // Therefore, we increase the gain of that pin.
           for ( const HypernodeID& pin : hypergraph.pins(he) ) {
             if ( pin != hn && hypergraph.partID(pin) != to && pq.contains(pin, to) ) {
-              pq.updateKeyBy(pin, to, he_weight);
+              pq.updateKeyBy(pin, to, {he_weight, 0.});
             }
           }
         }
@@ -258,7 +258,7 @@ class MaxNetGainPolicy {
         // => Update gain of all pins in hyperedge to block to
         for ( const HypernodeID pin : hypergraph.pins(he) ) {
           if ( pq.contains(pin, to) ) {
-            pq.updateKeyBy(pin, to, he_weight);
+            pq.updateKeyBy(pin, to, {he_weight, 0.});
           }
         }
       }

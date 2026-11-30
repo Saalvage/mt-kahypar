@@ -110,7 +110,7 @@ class SoedGainComputation : public GainComputationBase<SoedGainComputation, Soed
     return isolated_block_gain;
   }
 
-  HyperedgeWeight gain(const Gain to_score,
+  Gain gain(const Gain to_score,
                        const Gain isolated_block_gain) {
     return isolated_block_gain - to_score;
   }

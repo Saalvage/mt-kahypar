@@ -52,7 +52,7 @@ class SequentialTwoWayFmRefiner {
   static constexpr bool debug = false;
   static constexpr bool enable_heavy_assert = false;
 
-  using KWayRefinementPQ = kahypar::ds::KWayPriorityQueue<HypernodeID, Gain, std::numeric_limits<Gain> >;
+  using KWayRefinementPQ = kahypar::ds::KWayPriorityQueue<HypernodeID, HyperedgeWeight, std::numeric_limits<HyperedgeWeight> >;
   using PartitionedHypergraph = typename TypeTraits::PartitionedHypergraph;
 
   /**
@@ -214,7 +214,7 @@ class SequentialTwoWayFmRefiner {
                        const PartitionID from,
                        const PartitionID to);
 
-  MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE void updatePin(const HypernodeID pin, const Gain delta);
+  MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE void updatePin(const HypernodeID pin, const HyperedgeWeight delta);
 
   MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE void updatePQState(const PartitionID from,
                                                         const PartitionID to);

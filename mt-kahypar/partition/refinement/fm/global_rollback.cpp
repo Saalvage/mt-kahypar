@@ -32,8 +32,6 @@
 #include "mt-kahypar/definitions.h"
 #include "mt-kahypar/partition/metrics.h"
 #include "mt-kahypar/partition/refinement/gains/gain_definitions.h"
-#include "mt-kahypar/utils/timer.h"
-#include "mt-kahypar/partition/refinement/gains/gain_cache_ptr.h"
 #include "mt-kahypar/datastructures/synchronized_edge_update.h"
 
 namespace mt_kahypar {
@@ -44,7 +42,7 @@ namespace mt_kahypar {
     const vec<Move>& moves;
 
     struct Prefix {
-      Gain gain = 0;                           /** gain when using valid moves up to best_index */
+      Gain gain = {};                           /** gain when using valid moves up to best_index */
       MoveID best_index = 0;                   /** local ID of first move to revert */
       HypernodeWeight heaviest_weight =
               std::numeric_limits<HypernodeWeight>::max();   /** weight of the heaviest part */
@@ -56,7 +54,7 @@ namespace mt_kahypar {
     };
     std::shared_ptr< tbb::enumerable_thread_specific<Prefix> > local_best;
 
-    Gain gain_sum = 0;
+    Gain gain_sum = {};
 
     vec<HypernodeWeight> part_weights;
     const std::vector<HypernodeWeight>& max_part_weights;
@@ -65,7 +63,6 @@ namespace mt_kahypar {
             phg(b.phg),
             moves(b.moves),
             local_best(b.local_best),
-            gain_sum(0),
             part_weights(b.part_weights.size(), 0),
             max_part_weights(b.max_part_weights) { }
 
@@ -156,11 +153,11 @@ namespace mt_kahypar {
   };
 
   template<typename GraphAndGainTypes>
-  HyperedgeWeight GlobalRollback<GraphAndGainTypes>::revertToBestPrefixParallel(
+  Gain GlobalRollback<GraphAndGainTypes>::revertToBestPrefixParallel(
           PartitionedHypergraph& phg, FMSharedData& sharedData,
           const vec<HypernodeWeight>& partWeights, const std::vector<HypernodeWeight>& maxPartWeights) {
     const MoveID numMoves = sharedData.moveTracker.numPerformedMoves();
-    if (numMoves == 0) return 0;
+    if (numMoves == 0) return {};
 
     const vec<Move>& move_order = sharedData.moveTracker.moveOrder;
 
@@ -217,17 +214,18 @@ namespace mt_kahypar {
         const MoveID m_id = tracker.moveOfNode[v];
         Move& m = tracker.getMove(m_id);
 
-        const HyperedgeWeight benefit = Rollback::benefit(phg, e, m_id, m, r);;
-        const HyperedgeWeight penalty = Rollback::penalty(phg, e, m_id, m, r);
+        const Gain benefit = Rollback::benefit(phg, e, m_id, m, r);;
+        const Gain penalty = Rollback::penalty(phg, e, m_id, m, r);
 
-        if ( benefit > 0 ) {
+        if ( benefit > Gain{} ) {
           // increase gain of v by benefit
-          std::atomic_ref(m.gain).fetch_add(benefit, std::memory_order::relaxed);
+          while (!std::atomic_ref(m.gain).compare_exchange_weak(m.gain, m.gain + benefit, std::memory_order_relaxed)) { }
+          m.gain.atomic_fetch_add(benefit, std::memory_order::relaxed);
         }
 
-        if ( penalty > 0 ) {
+        if ( penalty > Gain{} ) {
           // decrease gain of v by penalty
-          std::atomic_ref(m.gain).fetch_sub(penalty, std::memory_order::relaxed);
+          m.gain.atomic_fetch_sub(penalty, std::memory_order::relaxed);
         }
       }
     }
@@ -285,10 +283,10 @@ namespace mt_kahypar {
         sync_update.to_part_edge_sum_before = phg.partSumCutEdgeWeight(sync_update.to);
       }
       // This is the gain for reverting the move.
-      const HyperedgeWeight attributed_gain = AttributedGains::gain(sync_update);
+      const Gain attributed_gain = AttributedGains::gain(sync_update);
       // For recomputed gains, a postive gain means improvement. However, the opposite
       // is the case for attributed gains.
-      std::atomic_ref(m.gain).fetch_add(attributed_gain, std::memory_order::relaxed);
+      m.gain.atomic_fetch_add(attributed_gain, std::memory_order::relaxed);
     }
   }
 
@@ -321,7 +319,7 @@ namespace mt_kahypar {
       Move& first_m = tracker.getMove(tracker.moveOfNode[first_move]);
       // sentinel in case second node was not moved
       const PartitionID tmp_part = phg.partID(second_move);
-      Move tmp_second_m{tmp_part, tmp_part, second_move, 0};
+      Move tmp_second_m{tmp_part, tmp_part, second_move, {}};
       Move& second_m = tracker.wasNodeMovedInThisRound(second_move) ?
         tracker.getMove(tracker.moveOfNode[second_move]) : tmp_second_m;
 
@@ -334,8 +332,8 @@ namespace mt_kahypar {
       sync_update.pin_count_in_to_part_after =
         first_m.to == second_m.from ? 2 : 1;
       sync_update.block_of_other_node = second_m.from;
-      const HyperedgeWeight attributed_gain = AttributedGains::gain(sync_update);
-      std::atomic_ref(first_m.gain).fetch_add(-attributed_gain, std::memory_order::relaxed);
+      const Gain attributed_gain = AttributedGains::gain(sync_update);
+      first_m.gain.atomic_fetch_add(-attributed_gain, std::memory_order::relaxed);
 
       if ( tracker.wasNodeMovedInThisRound(second_move) )  {
         // Compute gain of second move
@@ -346,8 +344,8 @@ namespace mt_kahypar {
         sync_update.pin_count_in_to_part_after =
           first_m.to == second_m.to ? 2 : 1;
         sync_update.block_of_other_node = first_m.to;
-        const HyperedgeWeight attributed_gain = AttributedGains::gain(sync_update);
-        std::atomic_ref(second_m.gain).fetch_add(-attributed_gain, std::memory_order::relaxed);
+        const Gain attributed_gain = AttributedGains::gain(sync_update);
+        second_m.gain.atomic_fetch_add(-attributed_gain, std::memory_order::relaxed);
       }
     }
   }
@@ -397,7 +395,7 @@ namespace mt_kahypar {
   }
 
   template<typename GraphAndGainTypes>
-  HyperedgeWeight GlobalRollback<GraphAndGainTypes>::revertToBestPrefixSequential(
+  Gain GlobalRollback<GraphAndGainTypes>::revertToBestPrefixSequential(
     PartitionedHypergraph& phg,
     FMSharedData& sharedData,
     const vec<HypernodeWeight>&,
@@ -423,7 +421,7 @@ namespace mt_kahypar {
     }
 
     // roll forward sequentially
-    Gain best_gain = 0, gain_sum = 0;
+    Gain best_gain = {}, gain_sum = {};
     MoveID best_index = 0;
     auto attributed_gains = [&](const SynchronizedEdgeUpdate& sync_update) {
       gain_sum -= AttributedGains::gain(sync_update);

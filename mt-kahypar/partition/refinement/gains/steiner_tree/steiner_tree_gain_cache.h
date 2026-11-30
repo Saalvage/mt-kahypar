@@ -157,7 +157,7 @@ class SteinerTreeGainCache {
   // ! Note that the steiner tree gain cache does not maintain a
   // ! penalty term and returns zero in this case.
   MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
-  HyperedgeWeight penaltyTerm(const HypernodeID,
+  Gain penaltyTerm(const HypernodeID,
                               const PartitionID) const {
     ASSERT(_is_initialized, "Gain cache is not initialized");
     return 0;
@@ -174,7 +174,7 @@ class SteinerTreeGainCache {
 
   // ! Returns the gain value for moving node u to block to.
   MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
-  HyperedgeWeight benefitTerm(const HypernodeID u, const PartitionID to) const {
+  Gain benefitTerm(const HypernodeID u, const PartitionID to) const {
     ASSERT(_is_initialized, "Gain cache is not initialized");
     return _gain_cache[benefit_index(u, to)].load(std::memory_order_relaxed);
   }
@@ -182,7 +182,7 @@ class SteinerTreeGainCache {
   // ! Returns the gain value for moving node u to block to.
   // ! (same as benefitTerm(...))
   MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
-  HyperedgeWeight gain(const HypernodeID u,
+  Gain gain(const HypernodeID u,
                        const PartitionID, /* only relevant for graphs */
                        const PartitionID to ) const {
     ASSERT(_is_initialized, "Gain cache is not initialized");
@@ -479,14 +479,14 @@ class DeltaSteinerTreeGainCache {
   // ! Note that the steiner tree gain cache does not maintain a
   // ! penalty term and returns zero in this case.
   MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
-  HyperedgeWeight penaltyTerm(const HypernodeID,
+  Gain penaltyTerm(const HypernodeID,
                               const PartitionID) const {
     return 0;
   }
 
   // ! Returns the gain value for moving node u to block to.
   MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
-  HyperedgeWeight benefitTerm(const HypernodeID u, const PartitionID to) const {
+  Gain benefitTerm(const HypernodeID u, const PartitionID to) const {
     ASSERT(to != kInvalidPartition && to < _gain_cache._k);
     const bool use_benefit_term_from_shared_gain_cache =
       !_invalid_gain_cache_entry.contains(_gain_cache.benefit_index(u, to)) &&
@@ -501,7 +501,7 @@ class DeltaSteinerTreeGainCache {
   // ! Returns the gain value for moving node u to block to.
   // ! (same as benefitTerm(...))
   MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
-  HyperedgeWeight gain(const HypernodeID u,
+  Gain gain(const HypernodeID u,
                        const PartitionID from,
                        const PartitionID to ) const {
     return benefitTerm(u, to) - penaltyTerm(u, from);

@@ -39,29 +39,29 @@ namespace mt_kahypar {
 
 namespace impl {
 
-  float transformGain(Gain gain_, HypernodeWeight wu) {
-    float gain = gain_;
-    if (gain > 0) {
+  Gain transformGain(Gain gain_, HypernodeWeight wu) {
+    Gain gain = gain_;
+    if (gain > Gain{}) {
       gain *= wu;
-    } else if (gain < 0) {
+    } else if (gain < Gain{}) {
       gain /= wu;
     }
     return gain;
   }
 
   template<typename PartitionedHypergraph, typename GainCache>
-  std::pair<PartitionID, float> computeBestTargetBlock(
+  std::pair<PartitionID, Gain> computeBestTargetBlock(
           const PartitionedHypergraph& phg, const Context& context, const GainCache& gain_cache,
           HypernodeID u, PartitionID from) {
     const HypernodeWeight wu = phg.nodeWeight(u);
     const HypernodeWeight from_weight = phg.partWeight(from);
     PartitionID to = kInvalidPartition;
-    HyperedgeWeight to_benefit = std::numeric_limits<HyperedgeWeight>::lowest();
+    Gain to_benefit = Gain::lowest();
     HypernodeWeight best_to_weight = from_weight - wu;
     for (PartitionID i = 0; i < context.partition.k; ++i) {
       if (i != from) {
         const HypernodeWeight to_weight = phg.partWeight(i);
-        HyperedgeWeight benefit;
+        Gain benefit;
         if (gain_cache.blockIsAdjacent(u, i)) {
           benefit = gain_cache.benefitTerm(u, i);
         } else if (to != kInvalidPartition || to_weight + wu > context.partition.max_part_weights[i]) {
@@ -87,18 +87,18 @@ namespace impl {
   }
 
   template<typename PartitionedHypergraph, typename GainCache>
-  std::pair<PartitionID, float> bestOfThree(
+  std::pair<PartitionID, Gain> bestOfThree(
           const PartitionedHypergraph& phg, const Context& context, const GainCache& gain_cache,
           HypernodeID u, PartitionID from, std::array<PartitionID, 3> parts) {
     const HypernodeWeight wu = phg.nodeWeight(u);
     const HypernodeWeight from_weight = phg.partWeight(from);
     PartitionID to = kInvalidPartition;
-    HyperedgeWeight to_benefit = std::numeric_limits<HyperedgeWeight>::lowest();
+    Gain to_benefit = Gain::lowest();
     HypernodeWeight best_to_weight = from_weight - wu;
     for (PartitionID i : parts) {
       if (i != from && i != kInvalidPartition) {
         const HypernodeWeight to_weight = phg.partWeight(i);
-        const HyperedgeWeight benefit = gain_cache.blockIsAdjacent(u, i) ? gain_cache.benefitTerm(u, i) : gain_cache.recomputeBenefitTerm(phg, u, i);
+        const Gain benefit = gain_cache.blockIsAdjacent(u, i) ? gain_cache.benefitTerm(u, i) : gain_cache.recomputeBenefitTerm(phg, u, i);
         if ((benefit > to_benefit || (benefit == to_benefit && to_weight < best_to_weight)) &&
             to_weight + wu <= context.partition.max_part_weights[i]) {
           to_benefit = benefit;
@@ -153,7 +153,7 @@ namespace impl {
 
 
     void recomputeTopGainMove(HypernodeID v, const Move& move /* of the neighbor */) {
-      float gain = 0;
+      Gain gain = {};
       PartitionID newTarget = kInvalidPartition;
       const PartitionID designatedTargetV = _target_part[v].load(std::memory_order_relaxed);
       if (_context.partition.k < 4 || designatedTargetV == move.from || designatedTargetV == move.to) {
@@ -165,7 +165,7 @@ namespace impl {
       _target_part[v].store(newTarget, std::memory_order_relaxed);
     }
 
-    bool checkCandidate(HypernodeID u, float& gain_in_pq) {
+    bool checkCandidate(HypernodeID u, Gain& gain_in_pq) {
       if (!_node_state[u].tryLock()) return false;
 
       const PartitionID from = _phg.partID(u);
@@ -189,7 +189,7 @@ namespace impl {
       auto& pq = gpq.pq;
 
       HypernodeID node = pq.top();
-      float gain_in_pq = pq.topKey();
+      Gain gain_in_pq = pq.topKey();
       const bool success = checkCandidate(node, gain_in_pq);
 
       if (success) {
@@ -221,7 +221,7 @@ namespace impl {
         // could also check for top key. would want to distinguish tries that failed due to high contention
         // vs approaching the end
         if (_pqs[best_id].pq.empty()) {
-          _pqs[best_id].top_key.store(std::numeric_limits<float>::lowest(), std::memory_order_relaxed);
+          _pqs[best_id].top_key.store(Gain::lowest(), std::memory_order_relaxed);
           _pqs[best_id].lock.unlock();
           continue;
         }
@@ -232,10 +232,10 @@ namespace impl {
       }
 
       while (true) {
-        float best_key = std::numeric_limits<float>::lowest();
+        Gain best_key = Gain::lowest();
         int best_id = -1;
         for (size_t i = 0; i < _pqs.size(); ++i) {
-          float current_key = _pqs[i].top_key.load(std::memory_order_relaxed);
+          Gain current_key = _pqs[i].top_key.load(std::memory_order_relaxed);
           if (current_key > best_key) {
             best_key = current_key;
             best_id = i;
@@ -246,9 +246,9 @@ namespace impl {
         auto& best_pq = _pqs[best_id];
         if (!best_pq.lock.tryLock()) continue;
         if (best_pq.pq.empty()) {
-          if (best_key != std::numeric_limits<float>::lowest()) {
+          if (best_key != Gain::lowest()) {
             // this is a safeguard to avoid an endless loop in case the key of an empty PQ has not been updated correctly
-            best_pq.top_key.store(std::numeric_limits<float>::lowest(), std::memory_order_relaxed);
+            best_pq.top_key.store(Gain::lowest(), std::memory_order_relaxed);
           }
           best_pq.lock.unlock();
           continue;
@@ -338,7 +338,7 @@ namespace impl {
 
     auto task = [&](size_t task_id) {
       vec<HyperedgeID> edges_with_gain_changes;
-      Gain local_attributed_gain = 0;
+      Gain local_attributed_gain = {};
       vec<vec<HypernodeID>> nodes_to_update(_pqs.size());
       vec<int> pqs_to_update;
 
@@ -422,7 +422,7 @@ namespace impl {
                     } else {
                       new_gain_int = _gain_cache.recomputeBenefitTerm(phg, v, to) - _gain_cache.penaltyTerm(v, phg.partID(v));
                     }
-                    float new_gain = impl::transformGain(new_gain_int, phg.nodeWeight(v));
+                    Gain new_gain = impl::transformGain(new_gain_int, phg.nodeWeight(v));
                     pq.adjustKey(v, new_gain);
                   } else {
                     pq.remove(v);
@@ -441,8 +441,8 @@ namespace impl {
 
         _moves[move_id] = m;
       }
-      std::atomic_ref(attributed_gain)
-          .fetch_add(local_attributed_gain, std::memory_order::relaxed);
+      attributed_gain
+          .atomic_fetch_add(local_attributed_gain, std::memory_order::relaxed);
     };
 
     tbb::task_group tg;
@@ -458,7 +458,7 @@ namespace impl {
     auto& phg = utils::cast<PartitionedHypergraph>(hypergraph);
     HEAVY_REFINEMENT_ASSERT(phg.checkTrackedPartitionInformation(_gain_cache));
 
-    Gain attributed_gain = 0;
+    Gain attributed_gain = {};
     size_t global_move_id = 0;
     _repair_empty_blocks.repairEmptyBlocks(hypergraph, _gain, [&](const Move& m) {
       bool success = phg.changeNodePart(

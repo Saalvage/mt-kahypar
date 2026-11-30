@@ -89,7 +89,7 @@ class GainComputationBase {
     Derived* derived = static_cast<Derived*>(this);
 
     PartitionID from = phg.partID(hn);
-    Move best_move { from, from, hn, rebalance ? std::numeric_limits<Gain>::max() : 0 };
+    Move best_move { from, from, hn, rebalance ? Gain::max() : Gain{} };
     HypernodeWeight hn_weight = phg.nodeWeight(hn);
     int cpu_id = THREAD_ID;
     utils::Randomize& rand = utils::Randomize::instance();

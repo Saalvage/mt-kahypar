@@ -75,6 +75,7 @@ enum class Objective : uint8_t {
   soed,
   bottleneck,
   l2,
+  combined,
   steiner_tree,
   UNDEFINED
 };
@@ -85,6 +86,7 @@ enum class GainPolicy : uint8_t {
   soed,
   bottleneck,
   l2,
+  combined,
   steiner_tree,
   cut_for_graphs,
   steiner_tree_for_graphs,

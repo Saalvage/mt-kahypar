@@ -122,7 +122,7 @@ class GraphSteinerTreeGainComputation : public GainComputationBase<GraphSteinerT
     }
   }
 
-  HyperedgeWeight gain(const Gain to_score,
+  Gain gain(const Gain to_score,
                        const Gain) {
     return to_score;
   }

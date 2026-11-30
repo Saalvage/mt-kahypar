@@ -100,7 +100,7 @@ void LabelPropagationInitialPartitioner<TypeTraits>::partitionImpl() {
               ASSERT(fitsIntoBlock(hg, hn, to));
 
               HEAVY_INITIAL_PARTITIONING_ASSERT([&] {
-                Gain expected_gain = CutGainPolicy<TypeTraits>::calculateGain(hg, hn, to);
+                HyperedgeWeight expected_gain = CutGainPolicy<TypeTraits>::calculateGain(hg, hn, to);
                 if ( expected_gain != max_gain_move.gain ) {
                   LOG << V(hn);
                   LOG << V(from);
@@ -171,7 +171,7 @@ template<typename TypeTraits>
 MaxGainMove LabelPropagationInitialPartitioner<TypeTraits>::computeMaxGainMoveForUnassignedVertex(PartitionedHypergraph& hypergraph,
                                                                                                   const HypernodeID hn) {
   ASSERT(hypergraph.partID(hn) == kInvalidPartition);
-  ASSERT(std::all_of(_tmp_scores.begin(), _tmp_scores.end(), [](Gain i) { return i == 0; }),
+  ASSERT(std::all_of(_tmp_scores.begin(), _tmp_scores.end(), [](HypernodeWeight i) { return i == 0; }),
           "Temp gain array not initialized properly");
   _valid_blocks.reset();
 
@@ -202,7 +202,7 @@ template<typename TypeTraits>
 MaxGainMove LabelPropagationInitialPartitioner<TypeTraits>::computeMaxGainMoveForAssignedVertex(PartitionedHypergraph& hypergraph,
                                                                                                 const HypernodeID hn) {
   ASSERT(hypergraph.partID(hn) != kInvalidPartition);
-  ASSERT(std::all_of(_tmp_scores.begin(), _tmp_scores.end(), [](Gain i) { return i == 0; }),
+  ASSERT(std::all_of(_tmp_scores.begin(), _tmp_scores.end(), [](HyperedgeWeight i) { return i == 0; }),
           "Temp gain array not initialized properly");
   _valid_blocks.reset();
 
@@ -245,7 +245,7 @@ MaxGainMove LabelPropagationInitialPartitioner<TypeTraits>::findMaxGainMove(Part
                                                                             const HyperedgeWeight internal_weight) {
   const PartitionID from = hypergraph.partID(hn);
   PartitionID best_block = from;
-  Gain best_score = from == kInvalidPartition ? std::numeric_limits<Gain>::lowest() : 0;
+  HyperedgeWeight best_score = from == kInvalidPartition ? std::numeric_limits<HyperedgeWeight>::lowest() : 0;
   for (PartitionID block = 0; block < _context.partition.k; ++block) {
     if (from != block && _valid_blocks[block]) {
       _tmp_scores[block] -= internal_weight;

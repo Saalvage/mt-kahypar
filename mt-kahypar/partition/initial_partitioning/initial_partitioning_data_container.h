@@ -87,7 +87,7 @@ class InitialPartitioningDataContainer {
 
     InitialPartitioningAlgorithm _algorithm = InitialPartitioningAlgorithm::UNDEFINED;
     HyperedgeWeight _objective_ip = std::numeric_limits<HyperedgeWeight>::max();
-    HyperedgeWeight _objective = std::numeric_limits<HyperedgeWeight>::max();
+    Gain _objective = Gain::max();
     BalanceMetrics _imbalance;
     size_t _random_tag = std::numeric_limits<size_t>::max();
     size_t _deterministic_tag = std::numeric_limits<size_t>::max();
@@ -240,7 +240,7 @@ class InitialPartitioningDataContainer {
       current_metric.quality = metrics::quality(_partitioned_hypergraph, _context, false);
       current_metric.imbalance = metrics::imbalance(_partitioned_hypergraph, _context);
 
-      const HyperedgeWeight quality_before_refinement = current_metric.quality;
+      const Gain quality_before_refinement = current_metric.quality;
 
       refineCurrentPartition(current_metric, prng);
 
@@ -542,7 +542,7 @@ class InitialPartitioningDataContainer {
       stats.emplace_back(static_cast<InitialPartitioningAlgorithm>(algo));
     }
     InitialPartitioningAlgorithm best_flat_algo = InitialPartitioningAlgorithm::UNDEFINED;
-    HyperedgeWeight best_feasible_objective = std::numeric_limits<HyperedgeWeight>::max(); unused(best_feasible_objective);
+    Gain best_feasible_objective = Gain::max(); unused(best_feasible_objective);
 
     if ( _context.partition.deterministic ) {
       for (auto& p : _local_hg) {

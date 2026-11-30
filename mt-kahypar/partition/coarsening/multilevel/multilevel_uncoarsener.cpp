@@ -44,14 +44,14 @@ namespace mt_kahypar {
     Base::initializeRefinementAlgorithms();
 
     if (_context.type == ContextType::main) {
-      _context.initial_km1 = _current_metrics.quality;
+      //_context.initial_km1 = _current_metrics.quality;
     }
 
     // Enable progress bar if logging is enabled
-    if ( _context.partition.enable_logging && _context.partition.enable_progress_bar && !debug ) {
+    /*if ( _context.partition.enable_logging && _context.partition.enable_progress_bar && !debug ) {
       _progress.enable();
       _progress.setObjective(_current_metrics.quality);
-    }
+    }*/
 
     // Pass target graph to partitioned hypergraph
     partitioned_hg.setTargetGraph(_target_graph);
@@ -73,7 +73,7 @@ namespace mt_kahypar {
       // The next calls to this function will then project the partition to the next level
       // and perform refinement until we reach the input hypergraph.
       IUncoarsener<TypeTraits>::refine();
-      _progress.setObjective(_current_metrics.quality);
+      //_progress.setObjective(_current_metrics.quality);
       _progress += partitioned_hg.initialNumNodes();
     } else {
       ASSERT(_current_level >= 0);
@@ -109,7 +109,7 @@ namespace mt_kahypar {
       IUncoarsener<TypeTraits>::refine();
 
       // Update Progress Bar
-      _progress.setObjective(_current_metrics.quality);
+      //_progress.setObjective(_current_metrics.quality);
       _progress += partitioned_hg.initialNumNodes() - num_nodes_on_previous_level;
     }
 

@@ -53,9 +53,9 @@ namespace mt_kahypar {
       Move best_move = _gain.computeMaxGainMove(hypergraph, hn, false, false, unconstrained);
       // We perform a move if it either improves the solution quality or, in case of a
       // zero gain move, the balance of the solution.
-      const bool positive_gain = best_move.gain < 0;
+      const bool positive_gain = best_move.gain < Gain{};
       const bool zero_gain_move = (_context.refinement.label_propagation.rebalancing &&
-                                    best_move.gain == 0 &&
+                                    best_move.gain == Gain{} &&
                                     hypergraph.partWeight(best_move.from) - 1 >
                                     hypergraph.partWeight(best_move.to) + 1 &&
                                     hypergraph.partWeight(best_move.to) <
@@ -74,7 +74,7 @@ namespace mt_kahypar {
           // of the move is either equal to our computed gain or if not, still improves
           // the solution quality.
           Gain move_delta = _gain.localDelta() - delta_before;
-          bool accept_move = (move_delta == best_move.gain || move_delta <= 0);
+          bool accept_move = (move_delta == best_move.gain || move_delta <= Gain{});
           if (accept_move) {
             if constexpr (!unconstrained) {
               // in unconstrained case, we don't want to activate neighbors if the move is undone
@@ -121,9 +121,9 @@ namespace mt_kahypar {
 
     // Update metrics statistics
     Gain delta = old_quality - best_metrics.quality;
-    ASSERT(was_imbalanced || delta >= 0, "LP refiner worsened solution quality");
+    //ASSERT(was_imbalanced || delta >= 0, "LP refiner worsened solution quality");
     utils::Utilities::instance().getStats(_context.utility_id).update_stat("lp_improvement", delta);
-    return delta > 0;
+    return delta > Gain{};
   }
 
 

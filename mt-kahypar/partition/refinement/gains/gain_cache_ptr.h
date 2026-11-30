@@ -33,9 +33,9 @@
 #include "mt-kahypar/partition/context_enum_classes.h"
 #include "mt-kahypar/datastructures/hypergraph_common.h"
 #include "mt-kahypar/partition/refinement/gains/gain_definitions.h"
-#include "mt-kahypar/partition/refinement/gains/km1/km1_gain_cache.h"
-#include "mt-kahypar/partition/refinement/gains/cut/cut_gain_cache.h"
-#include "mt-kahypar/partition/refinement/gains/soed/soed_gain_cache.h"
+//#include "mt-kahypar/partition/refinement/gains/km1/km1_gain_cache.h"
+//#include "mt-kahypar/partition/refinement/gains/cut/cut_gain_cache.h"
+//#include "mt-kahypar/partition/refinement/gains/soed/soed_gain_cache.h"
 #ifdef KAHYPAR_ENABLE_STEINER_TREE_METRIC
 #include "mt-kahypar/partition/refinement/gains/steiner_tree/steiner_tree_gain_cache.h"
 #endif
@@ -62,14 +62,16 @@ class GainCachePtr {
   template<typename F>
   static auto applyWithConcreteGainCache(F function, gain_cache_t gain_cache) {
     switch(gain_cache.type) {
-      case GainPolicy::cut:
+      /*case GainPolicy::cut:
         return function(cast<CutGainCache>(gain_cache));
       case GainPolicy::bottleneck:
         return function(cast<BottleneckGainTypes::GainCache>(gain_cache));
       case GainPolicy::l2:
-        return function(cast<L2GainTypes::GainCache>(gain_cache));
-      case GainPolicy::km1:
-        return function(cast<Km1GainCache>(gain_cache));
+        return function(cast<L2GainTypes::GainCache>(gain_cache));*/
+      case GainPolicy::combined:
+        return function(cast<CombinedGainTypes::GainCache>(gain_cache));
+      /*case GainPolicy::km1:
+        return function(cast<Km1GainCache>(gain_cache));*/
       case GainPolicy::soed:
       #ifdef KAHYPAR_ENABLE_SOED_METRIC
         return function(cast<SoedGainCache>(gain_cache));
@@ -109,14 +111,16 @@ class GainCachePtr {
       }
     } else {
       switch(gain_cache.type) {
-        case GainPolicy::cut:
+        /*case GainPolicy::cut:
           return function(cast<CutGainCache>(gain_cache));
         case GainPolicy::bottleneck:
           return function(cast<BottleneckGainTypes::GainCache>(gain_cache));
         case GainPolicy::l2:
-          return function(cast<L2GainTypes::GainCache>(gain_cache));
-        case GainPolicy::km1:
-          return function(cast<Km1GainCache>(gain_cache));
+          return function(cast<L2GainTypes::GainCache>(gain_cache));*/
+        case GainPolicy::combined:
+          return function(cast<CombinedGainTypes::GainCache>(gain_cache));
+        /*case GainPolicy::km1:
+          return function(cast<Km1GainCache>(gain_cache));*/
         #ifdef KAHYPAR_ENABLE_SOED_METRIC
         case GainPolicy::soed:
           return function(cast<SoedGainCache>(gain_cache));
@@ -133,10 +137,11 @@ class GainCachePtr {
 
   static gain_cache_t constructGainCache(const Context& context) {
     switch(context.partition.gain_policy) {
-      case GainPolicy::cut: return constructGainCache<CutGainCache>(context);
-      case GainPolicy::bottleneck: return constructGainCache<BottleneckGainTypes::GainCache>(context);
-      case GainPolicy::l2: return constructGainCache<L2GainTypes::GainCache>(context);
-      case GainPolicy::km1: return constructGainCache<Km1GainCache>(context);
+      //case GainPolicy::cut: return constructGainCache<CutGainCache>(context);
+      //case GainPolicy::bottleneck: return constructGainCache<BottleneckGainTypes::GainCache>(context);
+      //case GainPolicy::l2: return constructGainCache<L2GainTypes::GainCache>(context);
+      case GainPolicy::combined: return constructGainCache<CombinedGainTypes::GainCache>(context);
+      //case GainPolicy::km1: return constructGainCache<Km1GainCache>(context);
       #ifdef KAHYPAR_ENABLE_SOED_METRIC
       case GainPolicy::soed: return constructGainCache<SoedGainCache>(context);
       #endif

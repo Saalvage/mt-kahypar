@@ -126,6 +126,11 @@ struct ObjectiveFunction<PartitionedHypergraph, Objective::l2> {
 };
 
 template<typename PartitionedHypergraph>
+struct ObjectiveFunction<PartitionedHypergraph, Objective::combined> {
+    static_assert(false);
+};
+
+template<typename PartitionedHypergraph>
 struct ObjectiveFunction<PartitionedHypergraph, Objective::steiner_tree> {
   HyperedgeWeight operator()(const PartitionedHypergraph& phg, const HyperedgeID& he) const {
     ASSERT(phg.hasTargetGraph());
@@ -195,6 +200,11 @@ HyperedgeWeight compute_objective_parallel_l2(const PartitionedHypergraph& phg) 
   });
 }
 
+template<typename PartitionedHypergraph>
+Gain compute_objective_parallel_combined(const PartitionedHypergraph& phg) {
+  return {compute_objective_parallel_bottleneck(phg), compute_objective_parallel_l2(phg)};
+}
+
 template<Objective objective, typename PartitionedHypergraph>
 HyperedgeWeight compute_objective_sequentially(const PartitionedHypergraph& phg) {
   ObjectiveFunction<PartitionedHypergraph, objective> func;
@@ -214,18 +224,18 @@ HyperedgeWeight contribution(const PartitionedHypergraph& phg, const HyperedgeID
 }
 
 template<typename PartitionedHypergraph>
-HyperedgeWeight quality(const PartitionedHypergraph& hg,
+Gain quality(const PartitionedHypergraph& hg,
                         const Context& context,
                         const bool parallel) {
   return quality(hg, context.partition.objective, parallel);
 }
 
 template<typename PartitionedHypergraph>
-HyperedgeWeight quality(const PartitionedHypergraph& hg,
+Gain quality(const PartitionedHypergraph& hg,
                         const Objective objective,
                         const bool parallel) {
   switch (objective) {
-    case Objective::cut:
+    /*case Objective::cut:
       return parallel ? compute_objective_parallel<Objective::cut>(hg) :
         compute_objective_sequentially<Objective::cut>(hg);
     case Objective::km1:
@@ -237,13 +247,15 @@ HyperedgeWeight quality(const PartitionedHypergraph& hg,
     case Objective::bottleneck:
       return compute_objective_parallel_bottleneck(hg);
     case Objective::l2:
-      return compute_objective_parallel_l2(hg);
-    case Objective::steiner_tree:
+      return compute_objective_parallel_l2(hg);*/
+    case Objective::combined:
+      return compute_objective_parallel_combined(hg);
+    /*case Objective::steiner_tree:
       return parallel ? compute_objective_parallel<Objective::steiner_tree>(hg) :
-        compute_objective_sequentially<Objective::steiner_tree>(hg);
+        compute_objective_sequentially<Objective::steiner_tree>(hg);*/
     default: throw InvalidParameterException("Unknown Objective");
   }
-  return 0;
+  return {};
 }
 
 template<typename PartitionedHypergraph>
@@ -256,6 +268,7 @@ HyperedgeWeight contribution(const PartitionedHypergraph& hg,
     case Objective::soed: return contribution<Objective::soed>(hg, he);
     case Objective::bottleneck: return contribution<Objective::soed>(hg, he);
     case Objective::l2: return contribution<Objective::soed>(hg, he);
+    case Objective::combined: return contribution<Objective::soed>(hg, he);
     case Objective::steiner_tree: return contribution<Objective::steiner_tree>(hg, he);
     default: throw InvalidParameterException("Unknown Objective");
   }
@@ -349,8 +362,8 @@ double approximationFactorForProcessMapping(const PartitionedHypergraph& hypergr
 }
 
 namespace {
-#define OBJECTIVE_1(X) HyperedgeWeight quality(const X& hg, const Context& context, const bool parallel)
-#define OBJECTIVE_2(X) HyperedgeWeight quality(const X& hg, const Objective objective, const bool parallel)
+#define OBJECTIVE_1(X) Gain quality(const X& hg, const Context& context, const bool parallel)
+#define OBJECTIVE_2(X) Gain quality(const X& hg, const Objective objective, const bool parallel)
 #define CONTRIBUTION(X) HyperedgeWeight contribution(const X& hg, const HyperedgeID he, const Objective objective)
 #define IS_VALID_PARTITION(X) bool isValidPartition(const X& phg, const Context& context)
 #define IMBALANCE_1(X) BalanceMetrics imbalance(const X& hypergraph, const Context& context)

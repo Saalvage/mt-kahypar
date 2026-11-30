@@ -36,7 +36,7 @@ Our label propagation algorithm iterates over all nodes in parallel and moves ea
 
 The gain of a node move can change between its initial calculation and execution due to concurrent node moves in its neighborhood. We therefore double-check the gain of a node move at the time performed on the partition via synchronized data structure updates. This technique is called *attributed gains*. The label propagation algorithm reverts node moves that worsen the solution quality by checking the attributed gain value. The attributed gain function implements the following interface:
 ```cpp
-static HyperedgeWeight gain(const SynchronizedEdgeUpdate& sync_update);
+static Gain gain(const SynchronizedEdgeUpdate& sync_update);
 ```
 The ```SynchronizedEdgeUpdate``` structs contains the following members:
 ```cpp
@@ -70,7 +70,7 @@ void precomputeGains(const PartitionedHypergraph& phg,
 ```
 We split the gain computation in two steps: (i) compute the gain of moving the node into an isolated block (stored in ```isolated_block_gain```) and (ii) moving the node from the isolated block to all adjacent blocks (stored in ```tmp_scores```). ```tmp_scores``` can be used similar to an ```std::vector``` and has exactly k entries. The gain of moving a node to a block ```to``` can then be computed by ```isolated_block_gain - tmp_scores[to]``` (a negative value means that moving the node to block ```to``` improves the objective function). However, the derived class still implements a function that computes the gain to a particular block:
 ```cpp
-HyperedgeWeight gain(const Gain to_score, // tmp_scores[to]
+Gain gain(const Gain to_score, // tmp_scores[to]
                      const Gain isolated_block_gain);
 ```
 The implementation of this function is most likely ```isolated_block_gain - to_score``` (except for the Steiner tree metric).

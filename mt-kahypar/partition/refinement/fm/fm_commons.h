@@ -190,7 +190,7 @@ class UnconstrainedFMData {
     InitializationHelper<GraphAndGainTypes>::initialize(*this, context, phg, gain_cache);
   }
 
-  Gain estimatePenaltyForImbalancedMove(PartitionID to, HypernodeWeight initial_imbalance, HypernodeWeight moved_weight) const;
+  HyperedgeWeight estimatePenaltyForImbalancedMove(PartitionID to, HypernodeWeight initial_imbalance, HypernodeWeight moved_weight) const;
 
   AtomicWeight& virtualWeightDelta(PartitionID block) {
     ASSERT(block >= 0 && static_cast<size_t>(block) < virtual_weight_delta.size());

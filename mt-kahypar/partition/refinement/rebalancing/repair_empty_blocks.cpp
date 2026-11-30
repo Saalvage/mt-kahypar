@@ -183,7 +183,7 @@ void RepairEmptyBlocks<GraphAndGainTypes>::computeBestMovesIndividualBlockGains(
               _gain_cache.benefitTerm(hn, to) : _gain_cache.recomputeBenefitTerm(phg, hn, to));
       HEAVY_REFINEMENT_ASSERT([&]{
         RatingMap& tmp_scores = gain_computation.localScores();
-        Gain isolated_block_gain = 0;
+        Gain isolated_block_gain = {};
         gain_computation.precomputeGains(phg, hn, tmp_scores, isolated_block_gain, true);
         Gain tmp_gain = gain_computation.gain(tmp_scores[to], isolated_block_gain);
         tmp_scores.clear();
@@ -191,7 +191,7 @@ void RepairEmptyBlocks<GraphAndGainTypes>::computeBestMovesIndividualBlockGains(
       }());
     } else {
       RatingMap& tmp_scores = gain_computation.localScores();
-      Gain isolated_block_gain = 0;
+      Gain isolated_block_gain = {};
       gain_computation.precomputeGains(phg, hn, tmp_scores, isolated_block_gain, true);
       gain = gain_computation.gain(tmp_scores[to], isolated_block_gain);
       tmp_scores.clear();

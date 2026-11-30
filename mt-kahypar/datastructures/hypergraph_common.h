@@ -63,7 +63,92 @@ using HypernodeWeight = int32_t;
 using HyperedgeWeight = int32_t;
 #endif
 using PartitionID = int32_t;
-using Gain = HyperedgeWeight;
+struct CombinedGains {
+  float high;
+  float low;
+
+  static constexpr CombinedGains lowest() {
+    return {std::numeric_limits<float>::lowest(), std::numeric_limits<float>::lowest()};
+  }
+
+  static constexpr CombinedGains max() {
+    return {std::numeric_limits<float>::max(), std::numeric_limits<float>::max()};
+  }
+
+  constexpr CombinedGains() : high(0.f), low(0.f) { }
+  constexpr CombinedGains(float high, float low) : high(high), low(low) { }
+  constexpr CombinedGains(HyperedgeWeight high, HyperedgeWeight low) : high(high), low(low) { }
+
+  CombinedGains operator-() const {
+    return {-high, -low};
+  }
+
+  CombinedGains operator+(const CombinedGains& other) const {
+    return {high + other.high, low + other.low};
+  }
+
+  CombinedGains operator-(const CombinedGains& other) const {
+    return {high - other.high, low - other.low};
+  }
+
+  CombinedGains operator*(float factor) const {
+    return {high * factor, low * factor};
+  }
+
+  CombinedGains operator/(float factor) const {
+    return {high / factor, low / factor};
+  }
+
+  CombinedGains& operator+=(const CombinedGains& other) {
+    *this = *this + other;
+    return *this;
+  }
+
+  CombinedGains& operator-=(const CombinedGains& other) {
+    *this = *this - other;
+    return *this;
+  }
+
+  CombinedGains& operator*=(float factor) {
+    *this = *this * factor;
+    return *this;
+  }
+
+  CombinedGains& operator/=(float factor) {
+    *this = *this / factor;
+    return *this;
+  }
+
+  CombinedGains ceil() {
+    return {std::ceil(high), std::ceil(low)};
+  }
+
+  auto operator<=>(const CombinedGains&) const = default;
+
+  void atomic_fetch_add(CombinedGains other, std::memory_order order = std::memory_order_seq_cst) {
+    CombinedGains expected = *this;
+    while (!std::atomic_ref(*this).compare_exchange_weak(expected, expected + other, order));
+  }
+
+  void atomic_fetch_sub(CombinedGains other, std::memory_order order = std::memory_order_seq_cst) {
+    CombinedGains expected = *this;
+    while (!std::atomic_ref(*this).compare_exchange_weak(expected, expected - other, order));
+  }
+
+  double pack() const {
+    if (low <= 1) { return high; }
+    return high + std::copysign(1. - 1. / (std::log2(std::abs(low)) + 1), low);
+  }
+};
+template <typename T>
+static inline T& operator<<(T& os, const CombinedGains& gains) {
+    return os << "(" << gains.high << ", " << gains.low << ")";
+  }
+static inline CombinedGains operator*(float factor, CombinedGains gains) {
+  return gains * factor;
+}
+
+using Gain = CombinedGains;
 
 using ArcWeight = double;
 

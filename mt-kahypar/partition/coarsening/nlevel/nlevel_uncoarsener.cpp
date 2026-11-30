@@ -67,7 +67,7 @@ namespace mt_kahypar {
     }
 
     if (_context.type == ContextType::main) {
-      _context.initial_km1 = _current_metrics.quality;
+      //_context.initial_km1 = _current_metrics.quality;
     }
 
     // For initial partitioning, we compactify the node IDs of smallest hypergraph to

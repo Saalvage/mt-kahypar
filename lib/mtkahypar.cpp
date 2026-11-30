@@ -194,6 +194,9 @@ mt_kahypar_status_t mt_kahypar_set_context_parameter(mt_kahypar_context_t* conte
       } else if ( objective == "l2" ) {
         c.partition.objective = Objective::l2;
         return mt_kahypar_status_t::SUCCESS;
+      } else if ( objective == "combined" ) {
+        c.partition.objective = Objective::combined;
+        return mt_kahypar_status_t::SUCCESS;
       } else if ( objective == "soed" ) {
         c.partition.objective = Objective::soed;
         return mt_kahypar_status_t::SUCCESS;

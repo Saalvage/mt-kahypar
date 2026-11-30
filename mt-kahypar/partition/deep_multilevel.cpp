@@ -430,7 +430,7 @@ const DeepPartitioningResult<TypeTraits>& select_best_partition(
   const Context& context,
   const PartitionID k,
   const RBTree& rb_tree) {
-  vec<HyperedgeWeight> objectives(partitions.size(), 0);
+  vec<Gain> objectives(partitions.size(), 0);
   vec<uint8_t> isBalanced(partitions.size(), static_cast<uint8_t>(false));
 
   // Compute objective value and perform balance check for each partition

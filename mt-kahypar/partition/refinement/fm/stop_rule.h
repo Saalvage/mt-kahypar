@@ -41,15 +41,16 @@ public:
   }
 
   void update(Gain gain) {
+    double packed = gain.pack();
     ++numSteps;
     if (numSteps == 1) {
-      Mk = gain;
-      MkPrevious = gain;
+      Mk = packed;
+      MkPrevious = packed;
       SkPrevious = 0.0;
       variance = 0.0;
     } else {
-      Mk = MkPrevious + (gain - MkPrevious) / numSteps;
-      Sk = SkPrevious + (gain - MkPrevious) * (gain - Mk);
+      Mk = MkPrevious + (packed - MkPrevious) / numSteps;
+      Sk = SkPrevious + (packed - MkPrevious) * (packed - Mk);
       variance = Sk / (numSteps - 1.0);
 
       MkPrevious = Mk;

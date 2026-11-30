@@ -32,7 +32,7 @@
 #include "mt-kahypar/definitions.h"
 #include "mt-kahypar/partition/context_enum_classes.h"
 #include "mt-kahypar/datastructures/hypergraph_common.h"
-#include "mt-kahypar/partition/refinement/gains/km1/km1_gain_cache.h"
+/*#include "mt-kahypar/partition/refinement/gains/km1/km1_gain_cache.h"
 #include "mt-kahypar/partition/refinement/gains/km1/km1_rollback.h"
 #include "mt-kahypar/partition/refinement/gains/km1/km1_gain_computation.h"
 #include "mt-kahypar/partition/refinement/gains/km1/km1_attributed_gains.h"
@@ -41,7 +41,7 @@
 #include "mt-kahypar/partition/refinement/gains/cut/cut_rollback.h"
 #include "mt-kahypar/partition/refinement/gains/cut/cut_gain_computation.h"
 #include "mt-kahypar/partition/refinement/gains/cut/cut_attributed_gains.h"
-#include "mt-kahypar/partition/refinement/gains/cut/cut_flow_network_construction.h"
+#include "mt-kahypar/partition/refinement/gains/cut/cut_flow_network_construction.h"*/
 #ifdef KAHYPAR_ENABLE_SOED_METRIC
 #include "mt-kahypar/partition/refinement/gains/soed/soed_attributed_gains.h"
 #include "mt-kahypar/partition/refinement/gains/soed/soed_gain_computation.h"
@@ -49,14 +49,10 @@
 #include "mt-kahypar/partition/refinement/gains/soed/soed_rollback.h"
 #include "mt-kahypar/partition/refinement/gains/soed/soed_flow_network_construction.h"
 #endif
-#include "mt-kahypar/partition/refinement/gains/l2/l2_attributed_gains.h"
-#include "mt-kahypar/partition/refinement/gains/l2/l2_gain_computation.h"
-#include "mt-kahypar/partition/refinement/gains/l2/l2_gain_cache.h"
-#include "mt-kahypar/partition/refinement/gains/l2/l2_rollback.h"
-#include "mt-kahypar/partition/refinement/gains/bottleneck/bottleneck_attributed_gains.h"
-#include "mt-kahypar/partition/refinement/gains/bottleneck/bottleneck_gain_computation.h"
-#include "mt-kahypar/partition/refinement/gains/bottleneck/bottleneck_gain_cache.h"
-#include "mt-kahypar/partition/refinement/gains/bottleneck/bottleneck_rollback.h"
+#include "mt-kahypar/partition/refinement/gains/combined/combined_attributed_gains.h"
+#include "mt-kahypar/partition/refinement/gains/combined/combined_gain_computation.h"
+#include "mt-kahypar/partition/refinement/gains/combined/combined_gain_cache.h"
+#include "mt-kahypar/partition/refinement/gains/combined/combined_rollback.h"
 #ifdef KAHYPAR_ENABLE_STEINER_TREE_METRIC
 #include "mt-kahypar/partition/refinement/gains/steiner_tree/steiner_tree_attributed_gains.h"
 #include "mt-kahypar/partition/refinement/gains/steiner_tree/steiner_tree_gain_computation.h"
@@ -79,7 +75,7 @@
 
 namespace mt_kahypar {
 
-struct Km1GainTypes : public kahypar::meta::PolicyBase {
+/*struct Km1GainTypes : public kahypar::meta::PolicyBase {
   using GainComputation = Km1GainComputation;
   using AttributedGains = Km1AttributedGains;
   using GainCache = Km1GainCache;
@@ -95,7 +91,7 @@ struct CutGainTypes : public kahypar::meta::PolicyBase {
   using DeltaGainCache = DeltaCutGainCache;
   using Rollback = CutRollback;
   using FlowNetworkConstruction = CutFlowNetworkConstruction;
-};
+};*/
 
 #ifdef KAHYPAR_ENABLE_SOED_METRIC
 struct SoedGainTypes : public kahypar::meta::PolicyBase {
@@ -108,13 +104,13 @@ struct SoedGainTypes : public kahypar::meta::PolicyBase {
 };
 #endif
 
-struct BottleneckGainTypes : public kahypar::meta::PolicyBase {
+/*struct BottleneckGainTypes : public kahypar::meta::PolicyBase {
   using GainComputation = BottleneckGainComputation;
   using AttributedGains = BottleneckAttributedGains;
   using GainCache = BottleneckGainCache;
   using DeltaGainCache = DeltaBottleneckGainCache;
   using Rollback = BottleneckRollback;
-  using FlowNetworkConstruction = SoedFlowNetworkConstruction;
+  using FlowNetworkConstruction = void;
 };
 
 struct L2GainTypes : public kahypar::meta::PolicyBase {
@@ -123,7 +119,16 @@ struct L2GainTypes : public kahypar::meta::PolicyBase {
   using GainCache = L2GainCache;
   using DeltaGainCache = DeltaL2GainCache;
   using Rollback = L2Rollback;
-  using FlowNetworkConstruction = CutFlowNetworkConstruction;
+  using FlowNetworkConstruction = void;
+};*/
+
+struct CombinedGainTypes : public kahypar::meta::PolicyBase {
+  using GainComputation = CombinedGainComputation;
+  using AttributedGains = CombinedAttributedGains;
+  using GainCache = CombinedGainCache;
+  using DeltaGainCache = DeltaCombinedGainCache;
+  using Rollback = CombinedRollback;
+  using FlowNetworkConstruction = void;
 };
 
 #ifdef KAHYPAR_ENABLE_STEINER_TREE_METRIC
@@ -176,20 +181,22 @@ struct GraphAndGainTypes : public kahypar::meta::PolicyBase {
 };
 
 
-using GainTypes = kahypar::meta::Typelist<Km1GainTypes,
-                                          CutGainTypes,
-                                          BottleneckGainTypes,
-                                          L2GainTypes
+using GainTypes = kahypar::meta::Typelist<//Km1GainTypes,
+                                          //CutGainTypes,
+                                          //BottleneckGainTypes,
+                                          //L2GainTypes,
+                                          CombinedGainTypes
                                           ENABLE_SOED(COMMA SoedGainTypes)
                                           ENABLE_STEINER_TREE(COMMA SteinerTreeGainTypes)
                                           ENABLE_GRAPHS(COMMA CutGainForGraphsTypes)
                                           ENABLE_GRAPHS(ENABLE_STEINER_TREE(COMMA SteinerTreeForGraphsTypes))>;
 
 #define _LIST_HYPERGRAPH_COMBINATIONS(TYPE_TRAITS)                                     \
-  GraphAndGainTypes<TYPE_TRAITS, Km1GainTypes>,                                           \
-  GraphAndGainTypes<TYPE_TRAITS, CutGainTypes>,                                           \
-  GraphAndGainTypes<TYPE_TRAITS, BottleneckGainTypes>,                                    \
-  GraphAndGainTypes<TYPE_TRAITS, L2GainTypes>                                             \
+  /*GraphAndGainTypes<TYPE_TRAITS, Km1GainTypes>,*/                                           \
+  /*GraphAndGainTypes<TYPE_TRAITS, CutGainTypes>,*/                                           \
+  /*GraphAndGainTypes<TYPE_TRAITS, BottleneckGainTypes>,*/                                    \
+  /*GraphAndGainTypes<TYPE_TRAITS, L2GainTypes>,*/                                            \
+  GraphAndGainTypes<TYPE_TRAITS, CombinedGainTypes>                                       \
   ENABLE_SOED(COMMA GraphAndGainTypes<TYPE_TRAITS COMMA SoedGainTypes>)                   \
   ENABLE_STEINER_TREE(COMMA GraphAndGainTypes<TYPE_TRAITS COMMA SteinerTreeGainTypes>)
 
@@ -205,10 +212,11 @@ using GraphAndGainTypesList = kahypar::meta::Typelist<_LIST_HYPERGRAPH_COMBINATI
 
 
 #define _INSTANTIATE_CLASS_MACRO_FOR_HYPERGRAPH_COMBINATIONS(C, TYPE_TRAITS)                  \
-  template class C(GraphAndGainTypes<TYPE_TRAITS COMMA Km1GainTypes>);                                \
-  template class C(GraphAndGainTypes<TYPE_TRAITS COMMA CutGainTypes>);                                \
-  template class C(GraphAndGainTypes<TYPE_TRAITS COMMA BottleneckGainTypes>);                         \
-  template class C(GraphAndGainTypes<TYPE_TRAITS COMMA L2GainTypes>);                                 \
+  /*template class C(GraphAndGainTypes<TYPE_TRAITS COMMA Km1GainTypes>);*/                                \
+  /*template class C(GraphAndGainTypes<TYPE_TRAITS COMMA CutGainTypes>);*/                                \
+  /*template class C(GraphAndGainTypes<TYPE_TRAITS COMMA BottleneckGainTypes>);*/                         \
+  /*template class C(GraphAndGainTypes<TYPE_TRAITS COMMA L2GainTypes>);*/                                 \
+  template class C(GraphAndGainTypes<TYPE_TRAITS COMMA CombinedGainTypes>);                           \
   ENABLE_SOED(template class C(GraphAndGainTypes<TYPE_TRAITS COMMA SoedGainTypes>);)                  \
   ENABLE_STEINER_TREE(template class C(GraphAndGainTypes<TYPE_TRAITS COMMA SteinerTreeGainTypes>);)
 
@@ -233,10 +241,11 @@ using GraphAndGainTypesList = kahypar::meta::Typelist<_LIST_HYPERGRAPH_COMBINATI
 
 #define SWITCH_HYPERGRAPH_GAIN_TYPES(TYPE_TRAITS, gain_policy) {                              \
   switch ( gain_policy ) {                                                                    \
-    case GainPolicy::km1: _RETURN_COMBINED_POLICY(TYPE_TRAITS, Km1GainTypes)                  \
-    case GainPolicy::cut: _RETURN_COMBINED_POLICY(TYPE_TRAITS, CutGainTypes)                  \
+    /*case GainPolicy::km1: _RETURN_COMBINED_POLICY(TYPE_TRAITS, Km1GainTypes)*/                  \
+    /*case GainPolicy::cut: _RETURN_COMBINED_POLICY(TYPE_TRAITS, CutGainTypes)*/                  \
     case GainPolicy::bottleneck: _RETURN_COMBINED_POLICY(TYPE_TRAITS, BottleneckGainTypes)    \
     case GainPolicy::l2: _RETURN_COMBINED_POLICY(TYPE_TRAITS, L2GainTypes)                    \
+    case GainPolicy::combined: _RETURN_COMBINED_POLICY(TYPE_TRAITS, CombinedGainTypes)        \
     case GainPolicy::soed: ENABLE_SOED(_RETURN_COMBINED_POLICY(TYPE_TRAITS, SoedGainTypes))   \
     case GainPolicy::steiner_tree:                                                            \
       ENABLE_STEINER_TREE(_RETURN_COMBINED_POLICY(TYPE_TRAITS, SteinerTreeGainTypes))         \

@@ -24,7 +24,7 @@
  * SOFTWARE.
  ******************************************************************************/
 
-#include "mt-kahypar/partition/refinement/gains/bottleneck/bottleneck_gain_cache.h"
+#include "mt-kahypar/partition/refinement/gains/bottleneck/combined_gain_cache.h"
 
 #include <tbb/parallel_for.h>
 #include <tbb/enumerable_thread_specific.h>

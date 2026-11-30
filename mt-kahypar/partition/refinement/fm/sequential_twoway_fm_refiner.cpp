@@ -66,7 +66,7 @@ bool SequentialTwoWayFmRefiner<TypeTraits>::refine(Metrics& best_metrics, std::m
                           };
 
   parallel::scalable_vector<HypernodeID> performed_moves;
-  HyperedgeWeight current_cut = best_metrics.quality;
+  Gain current_cut = best_metrics.quality;
   size_t min_cut_idx = 0;
   StopRule stopping_rule(_phg.initialNumNodes());
   while ( !_pq.empty() && !stopping_rule.searchShouldStop() ) {
@@ -241,7 +241,7 @@ void SequentialTwoWayFmRefiner<TypeTraits>::deltaGainUpdate(const HyperedgeID he
 }
 
 template<typename TypeTraits>
-void SequentialTwoWayFmRefiner<TypeTraits>::updatePin(const HypernodeID pin, const Gain delta) {
+void SequentialTwoWayFmRefiner<TypeTraits>::updatePin(const HypernodeID pin, const HyperedgeWeight delta) {
   const PartitionID to = 1 - _phg.partID(pin);
   ASSERT(_vertex_state[pin] == VertexState::ACTIVE, V(pin));
   ASSERT(_pq.contains(pin, to), V(pin) << V(to));

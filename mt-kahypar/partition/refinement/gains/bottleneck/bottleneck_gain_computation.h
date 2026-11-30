@@ -55,7 +55,7 @@ class BottleneckGainComputation : public GainComputationBase<BottleneckGainCompu
                        Gain& isolated_block_gain,
                        const bool) {
     ASSERT(tmp_scores.size() == 0, "Rating map not empty");
-    PartitionID from = phg.partID(hn);
+    /*PartitionID from = phg.partID(hn);
     for (const HyperedgeID& he : phg.incidentEdges(hn)) {
       HypernodeID edge_size = phg.edgeSize(he);
 
@@ -151,14 +151,14 @@ class BottleneckGainComputation : public GainComputationBase<BottleneckGainCompu
           weight_delta = 0;
         }
       }
-    }
+    }*/
   }
 
   // ! Computes only the gain (cut increase) for moving out of the current block.
   template<typename PartitionedHypergraph>
-  static Gain computeIsolatedBlockGain(const PartitionedHypergraph& phg, const HypernodeID hn) {
-    Gain isolated_block_sum_cut_edge_weight = 0;
-    Gain existing_block_sum_cut_edge_weight = 0;
+  static HyperedgeWeight computeIsolatedBlockGain(const PartitionedHypergraph& phg, const HypernodeID hn) {
+    HyperedgeWeight isolated_block_sum_cut_edge_weight = 0;
+    HyperedgeWeight existing_block_sum_cut_edge_weight = 0;
     for (const HyperedgeID& he : phg.incidentEdges(hn)) {
       if (phg.edgeSize(he) == 1) continue;
 
@@ -196,7 +196,7 @@ class BottleneckGainComputation : public GainComputationBase<BottleneckGainCompu
     }
   }
 
-  HyperedgeWeight gain(const Gain to_score,
+  Gain gain(const Gain to_score,
                        const Gain isolated_block_gain) {
     return isolated_block_gain + to_score;
   }

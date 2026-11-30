@@ -47,7 +47,7 @@ namespace mt_kahypar {
     return {key >> 32, key & std::numeric_limits<uint32_t>::max()};
   }
 
-  Gain UnconstrainedFMData::estimatePenaltyForImbalancedMove(PartitionID to,
+  HyperedgeWeight UnconstrainedFMData::estimatePenaltyForImbalancedMove(PartitionID to,
                                                              HypernodeWeight initial_imbalance,
                                                              HypernodeWeight moved_weight) const {
     ASSERT(initialized && to != kInvalidPartition);
@@ -67,7 +67,7 @@ namespace mt_kahypar {
       ++bucketId;
     }
     return (bucketId == NUM_BUCKETS + fallback_bucket_weights[to].size()) ?
-              std::numeric_limits<Gain>::max() : std::ceil(moved_weight * gainPerWeightForBucket(bucketId));
+              std::numeric_limits<HyperedgeWeight>::max() : std::ceil(moved_weight * gainPerWeightForBucket(bucketId));
   }
 
 
@@ -83,7 +83,7 @@ namespace mt_kahypar {
       for (const HyperedgeID& he : phg.incidentEdges(hypernode)) {
         total_incident_weight += phg.edgeWeight(he);
       }
-      HyperedgeWeight internal_weight = gain_cache.penaltyTerm(hypernode, phg.partID(hypernode));
+      Gain internal_weight = gain_cache.penaltyTerm(hypernode, phg.partID(hypernode));
       ASSERT(internal_weight == gain_cache.recomputePenaltyTerm(phg, hypernode));
       return std::make_pair(internal_weight, total_incident_weight);
     };
@@ -97,9 +97,10 @@ namespace mt_kahypar {
       if (hn_weight == 0) return;
 
       auto [internal_weight, total_incident_weight] = get_node_stats(hn);
-      if (static_cast<double>(internal_weight) >= bn_treshold * total_incident_weight) {
+      auto packed_weight = internal_weight.pack();
+      if (packed_weight >= bn_treshold * total_incident_weight) {
         local_considered_weight.local() += hn_weight;
-        const BucketID bucketId = bucketForGainPerWeight(static_cast<double>(internal_weight) / hn_weight);
+        const BucketID bucketId = bucketForGainPerWeight(packed_weight / hn_weight);
         if (bucketId < NUM_BUCKETS) {
           local_inserted_weight.local() += hn_weight;
           auto& local_weights = data.local_bucket_weights.local();
@@ -143,8 +144,9 @@ namespace mt_kahypar {
         if (hn_weight == 0) return;
 
         auto [internal_weight, total_incident_weight] = get_node_stats(hn);
-        if (static_cast<double>(internal_weight) >= bn_treshold * total_incident_weight) {
-          const BucketID bucketId = bucketForGainPerWeight(static_cast<double>(internal_weight) / hn_weight);
+        auto packed_weight = internal_weight.pack();
+        if (packed_weight >= bn_treshold * total_incident_weight) {
+          const BucketID bucketId = bucketForGainPerWeight(packed_weight / hn_weight);
           if (bucketId >= NUM_BUCKETS) {
             auto& map = local_accumulator.local();
             // hash by block id and bucket id

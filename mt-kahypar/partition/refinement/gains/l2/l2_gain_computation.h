@@ -39,7 +39,7 @@ class L2GainComputation : public GainComputationBase<L2GainComputation, L2Attrib
   static constexpr bool enable_heavy_assert = false;
 
  public:
-  using RatingMap = typename Base::RatingMap;
+  using RatingMap = ds::SparseMap<PartitionID, HyperedgeWeight>;
 
   static constexpr bool is_independent_of_block = true;
 
@@ -56,7 +56,7 @@ class L2GainComputation : public GainComputationBase<L2GainComputation, L2Attrib
                        Gain& isolated_block_gain,
                        const bool) {
     ASSERT(tmp_scores.size() == 0, "Rating map not empty");
-    PartitionID from = phg.partID(hn);
+    /*PartitionID from = phg.partID(hn);
     for (const HyperedgeID& he : phg.incidentEdges(hn)) {
       HypernodeID edge_size = phg.edgeSize(he);
 
@@ -89,14 +89,14 @@ class L2GainComputation : public GainComputationBase<L2GainComputation, L2Attrib
 
     isolated_block_gain = quadratic_delta(phg.partSumCutEdgeWeight(from), isolated_block_gain);
     for (auto& [to, weight_delta] : tmp_scores) {
-      weight_delta = quadratic_delta(phg.partSumCutEdgeWeight(to), weight_delta);
-    }
+      weight_delta = -quadratic_delta(phg.partSumCutEdgeWeight(to), weight_delta);
+    }*/
   }
 
   // ! Computes only the gain (cut increase) for moving out of the current block.
   template<typename PartitionedHypergraph>
   static Gain computeIsolatedBlockGain(const PartitionedHypergraph& phg, const HypernodeID hn) {
-    Gain isolated_block_sum_cut_edge_weight = 0;
+    /*Gain isolated_block_sum_cut_edge_weight = 0;
     Gain existing_block_sum_cut_edge_weight = 0;
     for (const HyperedgeID& he : phg.incidentEdges(hn)) {
       if (phg.edgeSize(he) == 1) continue;
@@ -114,12 +114,13 @@ class L2GainComputation : public GainComputationBase<L2GainComputation, L2Attrib
       }
     }
     Gain existing_block_contribution = quadratic_delta(phg.partSumCutEdgeWeight(phg.partID(hn)), existing_block_sum_cut_edge_weight);
-    return existing_block_contribution + quadratic_delta<Gain>(0, isolated_block_sum_cut_edge_weight);
+    return existing_block_contribution + quadratic_delta<Gain>(0, isolated_block_sum_cut_edge_weight);*/
+    return {};
   }
 
-  HyperedgeWeight gain(const Gain to_score,
+  Gain gain(const Gain to_score,
                        const Gain isolated_block_gain) {
-    return isolated_block_gain - to_score;
+    return isolated_block_gain + to_score;
   }
 
   void changeNumberOfBlocksImpl(const PartitionID) {

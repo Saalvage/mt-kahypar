@@ -34,7 +34,7 @@ namespace mt_kahypar {
 namespace {
   struct MaxGainMove {
     const PartitionID block;
-    const Gain gain;
+    const HyperedgeWeight gain;
   };
 }
 
@@ -101,7 +101,7 @@ class LabelPropagationInitialPartitioner : public IInitialPartitioner {
   InitialPartitioningDataContainer<TypeTraits>& _ip_data;
   const Context& _context;
   kahypar::ds::FastResetFlagArray<> _valid_blocks;
-  parallel::scalable_vector<Gain> _tmp_scores;
+  parallel::scalable_vector<HypernodeWeight> _tmp_scores;
   std::mt19937 _rng;
   const int _tag;
 };
