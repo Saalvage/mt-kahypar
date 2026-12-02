@@ -84,7 +84,7 @@ class BottleneckRollback {
   }
 
   template<typename PartitionedHypergraph>
-  static HyperedgeWeight benefit(const PartitionedHypergraph& phg,
+  static CombinedGains benefit(const PartitionedHypergraph& phg,
                                  const HyperedgeID e,
                                  const MoveID m_id,
                                  const Move& m,
@@ -98,7 +98,7 @@ class BottleneckRollback {
   }
 
   template<typename PartitionedHypergraph>
-  static HyperedgeWeight penalty(const PartitionedHypergraph& phg,
+  static CombinedGains penalty(const PartitionedHypergraph& phg,
                                  const HyperedgeID e,
                                  const MoveID m_id,
                                  const Move& m,

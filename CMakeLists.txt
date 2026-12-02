@@ -13,7 +13,7 @@ project(MtKaHyPar
         LANGUAGES CXX C)
 set(PROJECT_URL "https://github.com/kahypar/mt-kahypar")
 
-
+add_definitions(-w)
 #################################################################
 ## Sanity checks and policies                                  ##
 #################################################################

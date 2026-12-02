@@ -356,7 +356,7 @@ TYPED_TEST(AFlowRefinementEndToEnd, SmokeTestWithTwoBlocksPerRefiner) {
     LOG << utils::Utilities::instance().getStats(context.utility_id);
   }
 
-  ASSERT_EQ(metrics::quality(phg, Objective::km1), metrics.quality);
+  ASSERT_EQ(metrics::base_quality(phg, Objective::km1), metrics.quality);
   ASSERT_EQ(metrics::imbalance(phg, context), metrics.imbalance);
   for ( PartitionID i = 0; i < context.partition.k; ++i ) {
     ASSERT_LE(phg.partWeight(i), context.partition.max_part_weights[i]);
@@ -393,7 +393,7 @@ TYPED_TEST(AFlowRefinementEndToEnd, SmokeTestWithFourBlocksPerRefiner) {
     LOG << utils::Utilities::instance().getStats(context.utility_id);
   }
 
-  ASSERT_EQ(metrics::quality(phg, Objective::km1), metrics.quality);
+  ASSERT_EQ(metrics::base_quality(phg, Objective::km1), metrics.quality);
   ASSERT_EQ(metrics::imbalance(phg, context), metrics.imbalance);
   for ( PartitionID i = 0; i < context.partition.k; ++i ) {
     ASSERT_LE(phg.partWeight(i), context.partition.max_part_weights[i]);

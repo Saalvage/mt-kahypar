@@ -206,13 +206,13 @@ std::string serialize(const PartitionedHypergraph& hypergraph,
         oss << " approximation_factor=" << metrics::approximationFactorForProcessMapping(hypergraph, context);
       }
       if ( context.partition.objective != Objective::cut ) {
-        oss << " cut=" << metrics::quality(hypergraph, Objective::cut);
+        oss << " cut=" << metrics::base_quality(hypergraph, Objective::cut);
       }
       if ( context.partition.objective != Objective::km1 ) {
-        oss << " km1=" << metrics::quality(hypergraph, Objective::km1);
+        oss << " km1=" << metrics::base_quality(hypergraph, Objective::km1);
       }
       if ( context.partition.objective != Objective::soed ) {
-        oss << " soed=" << metrics::quality(hypergraph, Objective::soed);
+        oss << " soed=" << metrics::base_quality(hypergraph, Objective::soed);
       }
       BalanceMetrics imbalance = metrics::imbalance(hypergraph, context);
       oss << " imbalance=" << imbalance.imbalance_value;

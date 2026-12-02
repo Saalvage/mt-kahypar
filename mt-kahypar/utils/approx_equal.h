@@ -27,7 +27,12 @@
 
 #pragma once
 
+#include <algorithm>
+#include <cmath>
 #include <concepts>
+#include <limits>
+
+#include "mt-kahypar/datastructures/hypergraph_common.h"
 
 template <typename T>
 struct ApproxEqual {
@@ -48,5 +53,21 @@ struct ApproxEqual<T> {
 
     operator bool() const {
         return std::abs(a - b) <= std::numeric_limits<T>::epsilon() * std::max(std::abs(a), std::abs(b));
+    }
+};
+
+template <>
+struct ApproxEqual<mt_kahypar::CombinedGains> {
+    mt_kahypar::CombinedGains a, b;
+
+    ApproxEqual(mt_kahypar::CombinedGains a, mt_kahypar::CombinedGains b) : a(a), b(b) {}
+
+    operator bool() const {
+        const float margin = 8.f * std::numeric_limits<float>::epsilon();
+        auto component_is_equal = [margin](float x, float y) {
+            const float scale = std::max({1.f, std::abs(x), std::abs(y)});
+            return std::abs(x - y) <= margin * scale;
+        };
+        return component_is_equal(a.high, b.high) && component_is_equal(a.low, b.low);
     }
 };

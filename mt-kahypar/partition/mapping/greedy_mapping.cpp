@@ -184,7 +184,7 @@ void compute_greedy_mapping(CommunicationHypergraph& communication_hg,
 
   // Note: it seems metrics::quality actually handles the unassigned nodes correctly
   HyperedgeWeight actual_objective =
-    communication_hg.hasFixedVertices() ? metrics::quality(communication_hg, Objective::steiner_tree) : 0;
+    communication_hg.hasFixedVertices() ? metrics::base_quality(communication_hg, Objective::steiner_tree) : 0;
   vec<PartitionID> tie_breaking;
   vec<HyperedgeWeight> tmp_ratings(communication_hg.initialNumNodes(), 0);
   while ( !pq.empty() ) {
@@ -241,7 +241,7 @@ void compute_greedy_mapping(CommunicationHypergraph& communication_hg,
     actual_objective += best_rating;
     assign(u, best_process, true);
   }
-  ASSERT(actual_objective == metrics::quality(communication_hg, Objective::steiner_tree));
+  ASSERT(actual_objective == metrics::base_quality(communication_hg, Objective::steiner_tree));
   ASSERT([&] {
     for ( const HypernodeID hn : communication_hg.nodes() ) {
       if ( communication_hg.partID(hn) == kInvalidPartition ) {
@@ -265,7 +265,7 @@ void GreedyMapping<CommunicationHypergraph>::mapToTargetGraph(CommunicationHyper
   utils::Timer& timer = utils::Utilities::instance().getTimer(context.utility_id);
   SpinLock best_lock;
   Metrics best_metrics;
-  best_metrics.quality = metrics::quality(communication_hg, Objective::steiner_tree);
+  best_metrics.quality = CombinedGains::fromGain(metrics::base_quality(communication_hg, Objective::steiner_tree));
   best_metrics.imbalance = metrics::imbalance(communication_hg, context);
   HypernodeID best_hn_id = kInvalidHypernode;
   vec<PartitionID> best_mapping(communication_hg.initialNumNodes(), 0);
@@ -285,7 +285,7 @@ void GreedyMapping<CommunicationHypergraph>::mapToTargetGraph(CommunicationHyper
 
     // Check if new mapping is better than the currently best mapping
     Metrics current_metrics;
-    current_metrics.quality = metrics::quality(tmp_communication_phg, Objective::steiner_tree);
+    current_metrics.quality = CombinedGains::fromGain(metrics::base_quality(tmp_communication_phg, Objective::steiner_tree));
     current_metrics.imbalance = metrics::imbalance(tmp_communication_phg, context);
     best_lock.lock();
     if ( current_metrics.isBetter(best_metrics) ||

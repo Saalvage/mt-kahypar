@@ -89,10 +89,11 @@ bool DeterministicRebalancer<GraphAndGainTypes>::refineImpl(mt_kahypar_partition
   }
 
   if constexpr (!PartitionedHypergraph::is_graph) {
-    Gain delta = _gain_computation.delta();
-    HEAVY_REFINEMENT_ASSERT(best_metrics.quality + delta == metrics::quality(phg, _context),
+    Gain delta = CombinedGains::toGain(_gain_computation.delta());
+    const CombinedGains combined_delta{static_cast<float>(delta), 0.f};
+    HEAVY_REFINEMENT_ASSERT(best_metrics.quality + combined_delta == metrics::quality(phg, _context),
       V(best_metrics.quality) << V(delta) << V(metrics::quality(phg, _context)));
-    best_metrics.quality += delta;
+    best_metrics.quality += combined_delta;
   } else {
     // the correct quality is only required for assertions
     ENABLE_ASSERTIONS(best_metrics.quality = metrics::quality(phg, _context));
@@ -120,14 +121,14 @@ rebalancer::RebalancingMove DeterministicRebalancer<GraphAndGainTypes>::computeG
                                                                                                  bool non_adjacent_blocks) {
   const HypernodeWeight hn_weight = phg.nodeWeight(hn);
   RatingMap& tmp_scores = _gain_computation.localScores();
-  Gain isolated_block_gain = 0;
+  auto isolated_block_gain = decltype(_gain_computation.delta()){};
   _gain_computation.precomputeGains(phg, hn, tmp_scores, isolated_block_gain, true);
 
-  Gain best_gain = isolated_block_gain;
+  Gain best_gain = CombinedGains::toGain(isolated_block_gain);
   PartitionID best_target = kInvalidPartition;
   for (const auto& entry : tmp_scores) {
     const PartitionID to = entry.key;
-    const Gain gain = _gain_computation.gain(entry.value, isolated_block_gain);
+    const Gain gain = CombinedGains::toGain(_gain_computation.gain(entry.value, isolated_block_gain));
     if (gain <= best_gain && isValidTarget(phg, to, hn_weight)) {
       best_gain = gain;
       best_target = to;
@@ -282,5 +283,7 @@ namespace {
 }
 
 // explicitly instantiate so the compiler can generate them when compiling this cpp file
-INSTANTIATE_CLASS_WITH_VALID_TRAITS(DETERMINISTIC_REBALANCER)
+_INSTANTIATE_CLASS_MACRO_FOR_HYPERGRAPH_COMBINATIONS(DETERMINISTIC_REBALANCER, StaticHypergraphTypeTraits)
+ENABLE_HIGHEST_QUALITY(_INSTANTIATE_CLASS_MACRO_FOR_HYPERGRAPH_COMBINATIONS(DETERMINISTIC_REBALANCER, DynamicHypergraphTypeTraits))
+ENABLE_LARGE_K(_INSTANTIATE_CLASS_MACRO_FOR_HYPERGRAPH_COMBINATIONS(DETERMINISTIC_REBALANCER, LargeKHypergraphTypeTraits))
 }

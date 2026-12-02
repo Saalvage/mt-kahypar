@@ -57,6 +57,10 @@ public:
     }
   }
 
+  void update(CombinedGains gain) {
+    update(gain.pack());
+  }
+
   void reset() {
     numSteps = 0;
     variance = 0.0;

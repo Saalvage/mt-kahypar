@@ -178,12 +178,12 @@ TYPED_TEST(MultiTryFMTest, DoesNotViolateBalanceConstraint) {
 TYPED_TEST(MultiTryFMTest, UpdatesMetricsCorrectly) {
   mt_kahypar_partitioned_hypergraph_t phg = utils::partitioned_hg_cast(this->partitioned_hypergraph);
   this->refiner->refine(phg, {}, this->metrics, std::numeric_limits<double>::max());
-  ASSERT_EQ(metrics::quality(this->partitioned_hypergraph, this->context.partition.objective),
+  ASSERT_EQ(metrics::base_quality(this->partitioned_hypergraph, this->context.partition.objective),
             this->metrics.quality);
 }
 
 TYPED_TEST(MultiTryFMTest, DoesNotWorsenSolutionQuality) {
-  HyperedgeWeight objective_before = metrics::quality(this->partitioned_hypergraph, this->context.partition.objective);
+  HyperedgeWeight objective_before = metrics::base_quality(this->partitioned_hypergraph, this->context.partition.objective);
   mt_kahypar_partitioned_hypergraph_t phg = utils::partitioned_hg_cast(this->partitioned_hypergraph);
   this->refiner->refine(phg, {}, this->metrics, std::numeric_limits<double>::max());
   ASSERT_LE(this->metrics.quality, objective_before);
@@ -192,11 +192,11 @@ TYPED_TEST(MultiTryFMTest, DoesNotWorsenSolutionQuality) {
 TYPED_TEST(MultiTryFMTest, AlsoWorksWithNonDefaultFeatures) {
   this->context.refinement.fm.obey_minimal_parallelism = true;
   this->context.refinement.fm.rollback_parallel = false;
-  HyperedgeWeight objective_before = metrics::quality(this->partitioned_hypergraph, this->context.partition.objective);
+  HyperedgeWeight objective_before = metrics::base_quality(this->partitioned_hypergraph, this->context.partition.objective);
   mt_kahypar_partitioned_hypergraph_t phg = utils::partitioned_hg_cast(this->partitioned_hypergraph);
   this->refiner->refine(phg, {}, this->metrics, std::numeric_limits<double>::max());
   ASSERT_LE(this->metrics.quality, objective_before);
-  ASSERT_EQ(metrics::quality(this->partitioned_hypergraph, this->context.partition.objective),
+  ASSERT_EQ(metrics::base_quality(this->partitioned_hypergraph, this->context.partition.objective),
             this->metrics.quality);
   ASSERT_TRUE(this->metrics.imbalance.isValidPartition());
   ASSERT_EQ(metrics::imbalance(this->partitioned_hypergraph, this->context), this->metrics.imbalance);
@@ -207,11 +207,11 @@ TYPED_TEST(MultiTryFMTest, WorksWithRefinementNodes) {
   for (HypernodeID u = 0; u < this->partitioned_hypergraph.initialNumNodes(); ++u) {
     refinement_nodes.push_back(u);
   }
-  HyperedgeWeight objective_before = metrics::quality(this->partitioned_hypergraph, this->context.partition.objective);
+  HyperedgeWeight objective_before = metrics::base_quality(this->partitioned_hypergraph, this->context.partition.objective);
   mt_kahypar_partitioned_hypergraph_t phg = utils::partitioned_hg_cast(this->partitioned_hypergraph);
   this->refiner->refine(phg, refinement_nodes, this->metrics, std::numeric_limits<double>::max());
   ASSERT_LE(this->metrics.quality, objective_before);
-  ASSERT_EQ(metrics::quality(this->partitioned_hypergraph, this->context.partition.objective),
+  ASSERT_EQ(metrics::base_quality(this->partitioned_hypergraph, this->context.partition.objective),
             this->metrics.quality);
   ASSERT_TRUE(this->metrics.imbalance.isValidPartition());
   ASSERT_EQ(metrics::imbalance(this->partitioned_hypergraph, this->context), this->metrics.imbalance);
@@ -224,7 +224,7 @@ TYPED_TEST(MultiTryFMTest, WorksWithRefinementNodes) {
 
 TYPED_TEST(MultiTryFMTest, ChangesTheNumberOfBlocks) {
   using PartitionedHypergraph = typename TestFixture::PartitionedHypergraph;
-  HyperedgeWeight objective_before = metrics::quality(this->partitioned_hypergraph, this->context.partition.objective);
+  HyperedgeWeight objective_before = metrics::base_quality(this->partitioned_hypergraph, this->context.partition.objective);
   mt_kahypar_partitioned_hypergraph_t phg = utils::partitioned_hg_cast(this->partitioned_hypergraph);
   this->refiner->refine(phg, {}, this->metrics, std::numeric_limits<double>::max());
   ASSERT_LE(this->metrics.quality, objective_before);

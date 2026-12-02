@@ -33,7 +33,7 @@
 namespace mt_kahypar {
 
 template<typename TypeTraits>
-bool SequentialTwoWayFmRefiner<TypeTraits>::refine(Metrics& best_metrics, std::mt19937& prng) {
+bool SequentialTwoWayFmRefiner<TypeTraits>::refine(BaseMetrics& best_metrics, std::mt19937& prng) {
 
   // Activate all border nodes
   _pq.clear();
@@ -66,7 +66,7 @@ bool SequentialTwoWayFmRefiner<TypeTraits>::refine(Metrics& best_metrics, std::m
                           };
 
   parallel::scalable_vector<HypernodeID> performed_moves;
-  HyperedgeWeight current_cut = best_metrics.quality;
+  Gain current_cut = best_metrics.quality;
   size_t min_cut_idx = 0;
   StopRule stopping_rule(_phg.initialNumNodes());
   while ( !_pq.empty() && !stopping_rule.searchShouldStop() ) {
@@ -118,7 +118,7 @@ bool SequentialTwoWayFmRefiner<TypeTraits>::refine(Metrics& best_metrics, std::m
       current_cut -= gain;
       stopping_rule.update(gain);
 
-      Metrics current_metrics{current_cut, metrics::onlyImbalance(_phg, _context)};
+      BaseMetrics current_metrics{current_cut, metrics::onlyImbalance(_phg, _context)};
       if ( current_metrics.isBetter(best_metrics) ) {
         DBG << GREEN << "2Way FM improved cut from" << best_metrics.quality << "to" << current_cut
             << "(Imbalance:" << current_metrics.imbalance << ")" << END;
@@ -135,8 +135,8 @@ bool SequentialTwoWayFmRefiner<TypeTraits>::refine(Metrics& best_metrics, std::m
   // Perform rollback to best partition found during local search
   rollback(performed_moves, min_cut_idx);
 
-  HEAVY_REFINEMENT_ASSERT(best_metrics.quality == metrics::quality(_phg, Objective::cut, false),
-    V(best_metrics.quality) << V(metrics::quality(_phg, Objective::cut, false)));
+  HEAVY_REFINEMENT_ASSERT(best_metrics.quality == metrics::base_quality(_phg, Objective::cut, false),
+    V(best_metrics.quality) << V(metrics::base_quality(_phg, Objective::cut, false)));
   HEAVY_REFINEMENT_ASSERT(best_metrics.imbalance == metrics::imbalance(_phg, _context),
           V(best_metrics.imbalance) << V(metrics::imbalance(_phg, _context)));
   return min_cut_idx > 0;

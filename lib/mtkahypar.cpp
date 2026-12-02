@@ -194,6 +194,9 @@ mt_kahypar_status_t mt_kahypar_set_context_parameter(mt_kahypar_context_t* conte
       } else if ( objective == "l2" ) {
         c.partition.objective = Objective::l2;
         return mt_kahypar_status_t::SUCCESS;
+      } else if ( objective == "combined" ) {
+        c.partition.objective = Objective::combined;
+        return mt_kahypar_status_t::SUCCESS;
       } else if ( objective == "soed" ) {
         c.partition.objective = Objective::soed;
         return mt_kahypar_status_t::SUCCESS;
@@ -695,6 +698,6 @@ mt_kahypar_hyperedge_weight_t mt_kahypar_steiner_tree(const mt_kahypar_partition
   }
   return lib::switch_phg<mt_kahypar_hyperedge_weight_t, false>(partitioned_hg, [&](auto& phg) {
     phg.setTargetGraph(target);
-    return metrics::quality(phg, Objective::steiner_tree);
+    return metrics::base_quality(phg, Objective::steiner_tree);
   });
 }

@@ -131,7 +131,7 @@ private:
   parallel::scalable_vector<HypernodeID> _moves;
   parallel::scalable_vector<PartitionID> _best_partition;
   parallel::scalable_vector<PartitionID> _part_before_round;
-  parallel::scalable_vector<std::pair<Gain, PartitionID>> _gains_and_target;
+  parallel::scalable_vector<std::pair<CombinedGains, PartitionID>> _gains_and_target;
   kahypar::ds::FastResetFlagArray<> _locks;
   GainCache& _gain_cache;
   GainComputation _gain_computation;

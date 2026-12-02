@@ -128,8 +128,8 @@ void RepairEmptyBlocks<GraphAndGainTypes>::computeBestMovesBlockIndependent(Part
 
       // In case of independent blocks, we only need to compute the isolated block gain,
       // which is equal to the gain for any empty target block.
-      Gain isolated_block_gain = gain_cache_initialized ?
-        _gain_cache.penaltyTerm(hn, from) : GainComputation::computeIsolatedBlockGain(phg, hn);
+      CombinedGains isolated_block_gain = gain_cache_initialized ?
+        CombinedGains::fromGain(_gain_cache.penaltyTerm(hn, from)) : CombinedGains::fromGain(GainComputation::computeIsolatedBlockGain(phg, hn));
       ASSERT(!gain_cache_initialized || _gain_cache.penaltyTerm(hn, from) == GainComputation::computeIsolatedBlockGain(phg, hn));
 
       Move current_move{from, _empty_parts[0], hn, isolated_block_gain};
@@ -177,21 +177,22 @@ void RepairEmptyBlocks<GraphAndGainTypes>::computeBestMovesIndividualBlockGains(
     const PartitionID to = _empty_parts[part_idx];
 
     // compute the gain for the target block
-    Gain gain;
+    CombinedGains gain;
     if (_gain_cache.isInitialized()) {
-      gain = _gain_cache.penaltyTerm(hn, to) - (_gain_cache.blockIsAdjacent(hn, to) ?
-              _gain_cache.benefitTerm(hn, to) : _gain_cache.recomputeBenefitTerm(phg, hn, to));
+      gain = CombinedGains::fromGain(_gain_cache.penaltyTerm(hn, to)) -
+        (CombinedGains::fromGain(_gain_cache.blockIsAdjacent(hn, to) ?
+              _gain_cache.benefitTerm(hn, to) : _gain_cache.recomputeBenefitTerm(phg, hn, to)));
       HEAVY_REFINEMENT_ASSERT([&]{
         RatingMap& tmp_scores = gain_computation.localScores();
-        Gain isolated_block_gain = 0;
+        CombinedGains isolated_block_gain = {};
         gain_computation.precomputeGains(phg, hn, tmp_scores, isolated_block_gain, true);
-        Gain tmp_gain = gain_computation.gain(tmp_scores[to], isolated_block_gain);
+        CombinedGains tmp_gain = gain_computation.gain(tmp_scores[to], isolated_block_gain);
         tmp_scores.clear();
         return gain == tmp_gain;
       }());
     } else {
       RatingMap& tmp_scores = gain_computation.localScores();
-      Gain isolated_block_gain = 0;
+      CombinedGains isolated_block_gain = {};
       gain_computation.precomputeGains(phg, hn, tmp_scores, isolated_block_gain, true);
       gain = gain_computation.gain(tmp_scores[to], isolated_block_gain);
       tmp_scores.clear();
@@ -222,6 +223,8 @@ namespace {
   #define REPAIR_EMPTY_BLOCKS(X) RepairEmptyBlocks<X>
 }
 
-INSTANTIATE_CLASS_WITH_VALID_TRAITS(REPAIR_EMPTY_BLOCKS)
+_INSTANTIATE_CLASS_MACRO_FOR_HYPERGRAPH_COMBINATIONS(REPAIR_EMPTY_BLOCKS, StaticHypergraphTypeTraits)
+ENABLE_HIGHEST_QUALITY(_INSTANTIATE_CLASS_MACRO_FOR_HYPERGRAPH_COMBINATIONS(REPAIR_EMPTY_BLOCKS, DynamicHypergraphTypeTraits))
+ENABLE_LARGE_K(_INSTANTIATE_CLASS_MACRO_FOR_HYPERGRAPH_COMBINATIONS(REPAIR_EMPTY_BLOCKS, LargeKHypergraphTypeTraits))
 
 }  // namespace mt_kahypar

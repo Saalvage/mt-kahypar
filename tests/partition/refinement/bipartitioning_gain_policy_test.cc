@@ -113,7 +113,7 @@ TYPED_TEST(ABipartitioningPolicy, ModelsObjectiveFunctionCorrectlyWhenPerforming
   vec<uint8_t> already_cut(this->partitioned_hg.initialNumEdges(), 0);
   adapt_edge_weights(this->partitioned_hg, already_cut, non_cut_edge_multiplier);
   this->partition(this->partitioned_hg);
-  const HyperedgeWeight cut_0 = metrics::quality(this->partitioned_hg, Objective::cut);
+  const HyperedgeWeight cut_0 = metrics::base_quality(this->partitioned_hg, Objective::cut);
   adapt_edge_weights(this->partitioned_hg, already_cut, 1.0 / non_cut_edge_multiplier);
 
   // Extract Cut Hyperedges
@@ -131,7 +131,7 @@ TYPED_TEST(ABipartitioningPolicy, ModelsObjectiveFunctionCorrectlyWhenPerforming
   PartitionedHypergraph phg_0(2, hg_0, parallel_tag_t { });
   adapt_edge_weights(phg_0, already_cut_0, non_cut_edge_multiplier);
   this->partition(phg_0);
-  const HyperedgeWeight cut_1 = metrics::quality(phg_0, Objective::cut);
+  const HyperedgeWeight cut_1 = metrics::base_quality(phg_0, Objective::cut);
   adapt_edge_weights(phg_0, already_cut_0, 1.0 / non_cut_edge_multiplier);
 
   // Bipartition block 1
@@ -142,7 +142,7 @@ TYPED_TEST(ABipartitioningPolicy, ModelsObjectiveFunctionCorrectlyWhenPerforming
   PartitionedHypergraph phg_1(2, hg_1, parallel_tag_t { });
   adapt_edge_weights(phg_1, already_cut_1, non_cut_edge_multiplier);
   this->partition(phg_1);
-  const HyperedgeWeight cut_2 = metrics::quality(phg_1, Objective::cut);
+  const HyperedgeWeight cut_2 = metrics::base_quality(phg_1, Objective::cut);
   adapt_edge_weights(phg_1, already_cut_1, 1.0 / non_cut_edge_multiplier);
 
   // Apply bipartitions to top-level hypergraph to obtain an 4-way partition
@@ -161,7 +161,7 @@ TYPED_TEST(ABipartitioningPolicy, ModelsObjectiveFunctionCorrectlyWhenPerforming
   // The cut values of each bipartition should sum
   // up to the quality of the 4-way partition
   ASSERT_EQ(cut_0 + cut_1 + cut_2,
-    metrics::quality(this->partitioned_hg, this->context.partition.objective));
+    metrics::base_quality(this->partitioned_hg, this->context.partition.objective));
 }
 
 TYPED_TEST(ABipartitioningPolicy, ModelsObjectiveFunctionCorrectlyWhenPerformingDeepMultilevelPartitioning) {
@@ -182,7 +182,7 @@ TYPED_TEST(ABipartitioningPolicy, ModelsObjectiveFunctionCorrectlyWhenPerforming
   vec<uint8_t> already_cut(this->partitioned_hg.initialNumEdges(), 0);
   adapt_edge_weights(this->partitioned_hg, already_cut, non_cut_edge_multiplier);
   this->partition(this->partitioned_hg);
-  const HyperedgeWeight cut_0 = metrics::quality(this->partitioned_hg, Objective::cut);
+  const HyperedgeWeight cut_0 = metrics::base_quality(this->partitioned_hg, Objective::cut);
   adapt_edge_weights(this->partitioned_hg, already_cut, 1.0 / non_cut_edge_multiplier);
 
   // Extract Cut Hyperedges
@@ -203,7 +203,7 @@ TYPED_TEST(ABipartitioningPolicy, ModelsObjectiveFunctionCorrectlyWhenPerforming
   PartitionedHypergraph phg_0(2, hg_0, parallel_tag_t { });
   adapt_edge_weights(phg_0, already_cut_0, non_cut_edge_multiplier);
   this->partition(phg_0);
-  const HyperedgeWeight cut_1 = metrics::quality(phg_0, Objective::cut);
+  const HyperedgeWeight cut_1 = metrics::base_quality(phg_0, Objective::cut);
   adapt_edge_weights(phg_0, already_cut_0, 1.0 / non_cut_edge_multiplier);
 
   // Bipartition block 1
@@ -212,7 +212,7 @@ TYPED_TEST(ABipartitioningPolicy, ModelsObjectiveFunctionCorrectlyWhenPerforming
   PartitionedHypergraph phg_1(2, hg_1, parallel_tag_t { });
   adapt_edge_weights(phg_1, already_cut_1, non_cut_edge_multiplier);
   this->partition(phg_1);
-  const HyperedgeWeight cut_2 = metrics::quality(phg_1, Objective::cut);
+  const HyperedgeWeight cut_2 = metrics::base_quality(phg_1, Objective::cut);
   adapt_edge_weights(phg_1, already_cut_1, 1.0 / non_cut_edge_multiplier);
 
   // Apply bipartitions to top-level hypergraph to obtain an 4-way partition
@@ -230,7 +230,7 @@ TYPED_TEST(ABipartitioningPolicy, ModelsObjectiveFunctionCorrectlyWhenPerforming
   // The cut values of each bipartition should sum
   // up to the quality of the 4-way partition
   ASSERT_EQ(cut_0 + cut_1 + cut_2,
-    metrics::quality(this->partitioned_hg, this->context.partition.objective));
+    metrics::base_quality(this->partitioned_hg, this->context.partition.objective));
 }
 
 }

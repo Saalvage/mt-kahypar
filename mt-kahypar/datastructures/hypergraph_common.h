@@ -64,6 +64,108 @@ using HyperedgeWeight = int32_t;
 #endif
 using PartitionID = int32_t;
 using Gain = HyperedgeWeight;
+struct CombinedGains {
+  float high;
+  float low;
+
+  static constexpr CombinedGains lowest() {
+    return {std::numeric_limits<float>::lowest(), std::numeric_limits<float>::lowest()};
+  }
+
+  static constexpr CombinedGains max() {
+    return {std::numeric_limits<float>::max(), std::numeric_limits<float>::max()};
+  }
+
+  constexpr CombinedGains() : high(0.f), low(0.f) { }
+  constexpr CombinedGains(float high, float low) : high(high), low(low) { }
+
+  static CombinedGains fromGain(Gain gain) {
+    return {gain, 0.f};
+  }
+
+  static CombinedGains fromGain(CombinedGains gains) {
+    return gains;
+  }
+
+  static double toGain(Gain gain) {
+    return gain;
+  }
+
+  static double toGain(CombinedGains gains) {
+    return gains.pack();
+  }
+
+  CombinedGains operator-() const {
+    return {-high, -low};
+  }
+
+  CombinedGains operator+(const CombinedGains& other) const {
+    return {high + other.high, low + other.low};
+  }
+
+  CombinedGains operator-(const CombinedGains& other) const {
+    return {high - other.high, low - other.low};
+  }
+
+  CombinedGains operator*(double scalar) const {
+    return {high * scalar, low * scalar};
+  }
+
+  CombinedGains operator/(double scalar) const {
+    return {high / scalar, low / scalar};
+  }
+
+  CombinedGains& operator+=(const CombinedGains& other) {
+    *this = *this + other;
+    return *this;
+  }
+
+  CombinedGains& operator-=(const CombinedGains& other) {
+    *this = *this - other;
+    return *this;
+  }
+
+  CombinedGains& operator*=(double scalar) {
+    *this = *this * scalar;
+    return *this;
+  }
+
+  CombinedGains& operator/=(double scalar) {
+    *this = *this / scalar;
+    return *this;
+  }
+
+  CombinedGains abs() const {
+    if (high < 0.f) {
+      return {-high, -low};
+    }
+    if (high > 0.f) {
+      return {high, low};
+    }
+    return {0.f, std::abs(low)};
+  }
+
+  void atomic_fetch_add(CombinedGains other, std::memory_order order = std::memory_order_seq_cst) {
+    CombinedGains expected = *this;
+    while (!std::atomic_ref(*this).compare_exchange_weak(expected, expected + other, order));
+  }
+
+  void atomic_fetch_sub(CombinedGains other, std::memory_order order = std::memory_order_seq_cst) {
+    CombinedGains expected = *this;
+    while (!std::atomic_ref(*this).compare_exchange_weak(expected, expected - other, order));
+  }
+
+  double pack() const {
+    if (low <= 1) { return high; }
+    return high + std::copysign(1. - 1. / (std::log2(std::abs(low)) + 1), low);
+  }
+
+  auto operator<=>(const CombinedGains& other) const = default;
+};
+static inline std::ostream& operator<<(std::ostream& os, const CombinedGains& gains) {
+  return os << "(" << gains.high << ", " << gains.low << ")";
+}
+
 
 using ArcWeight = double;
 
@@ -89,6 +191,7 @@ static constexpr size_t kEdgeHashSeed = 42;
 
 static constexpr HypernodeID invalidNode = std::numeric_limits<HypernodeID>::max();
 static constexpr Gain invalidGain = std::numeric_limits<Gain>::lowest();
+static constexpr CombinedGains invalidCombinedGain = CombinedGains::lowest();
 
 namespace ds {
   using Clustering = vec<PartitionID>;
@@ -98,7 +201,7 @@ struct Move {
   PartitionID from = kInvalidPartition;
   PartitionID to = kInvalidPartition;
   HypernodeID node = invalidNode;
-  Gain gain = invalidGain;
+  CombinedGains gain = invalidCombinedGain;
 
   bool isValid() const {
     return from != kInvalidPartition;

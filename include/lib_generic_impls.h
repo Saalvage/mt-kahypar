@@ -357,21 +357,21 @@ double imbalance(mt_kahypar_partitioned_hypergraph_t p, const Context& context) 
 template<bool Throwing>
 HyperedgeWeight cut(mt_kahypar_partitioned_hypergraph_t p) {
   return switch_phg<HyperedgeWeight, Throwing>(p, [&](const auto& phg) {
-    return metrics::quality(phg, Objective::cut);
+    return metrics::base_quality(phg, Objective::cut);
   });
 }
 
 template<bool Throwing>
 HyperedgeWeight km1(mt_kahypar_partitioned_hypergraph_t p) {
   return switch_phg<HyperedgeWeight, Throwing>(p, [&](const auto& phg) {
-    return metrics::quality(phg, Objective::km1);
+    return metrics::base_quality(phg, Objective::km1);
   });
 }
 
 template<bool Throwing>
 HyperedgeWeight soed(mt_kahypar_partitioned_hypergraph_t p) {
   return switch_phg<HyperedgeWeight, Throwing>(p, [&](const auto& phg) {
-    return metrics::quality(phg, Objective::soed);
+    return metrics::base_quality(phg, Objective::soed);
   });
 }
 

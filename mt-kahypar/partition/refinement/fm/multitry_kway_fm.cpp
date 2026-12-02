@@ -91,7 +91,7 @@ namespace mt_kahypar {
     PartitionedHypergraph& phg = utils::cast<PartitionedHypergraph>(hypergraph);
     resizeDataStructuresForCurrentK();
 
-    Gain overall_improvement = 0;
+    CombinedGains overall_improvement = {};
     size_t consecutive_rounds_with_too_little_improvement = 0;
     enable_light_fm = false;
     sharedData.release_nodes = context.refinement.fm.release_nodes;
@@ -143,7 +143,7 @@ namespace mt_kahypar {
 
         // compute rebalancing moves
         timer.start_timer("rebalance_fm", "Rebalance");
-        Metrics tmp_metrics{0, {}};
+        Metrics tmp_metrics{{}, {}};
         // the correct quality is only required for assertions
         ENABLE_ASSERTIONS(tmp_metrics.quality = metrics::quality(phg, context));
 
@@ -165,7 +165,7 @@ namespace mt_kahypar {
       }
 
       timer.start_timer("rollback", "Rollback to Best Solution");
-      HyperedgeWeight improvement = globalRollback.revertToBestPrefix(phg, sharedData, initialPartWeights, max_part_weights);
+      CombinedGains improvement = globalRollback.revertToBestPrefix(phg, sharedData, initialPartWeights, max_part_weights);
       timer.stop_timer("rollback");
 
       const double roundImprovementFraction = improvementFraction(improvement,
@@ -200,7 +200,7 @@ namespace mt_kahypar {
         }
       }
 
-      if ( (improvement <= 0 && (!context.refinement.fm.activate_unconstrained_dynamically || round > 1))
+      if ( (improvement <= CombinedGains{} && (!context.refinement.fm.activate_unconstrained_dynamically || round > 1))
             || consecutive_rounds_with_too_little_improvement >= 2 ) {
         break;
       }
@@ -219,7 +219,7 @@ namespace mt_kahypar {
     ASSERT((ApproxEqual{metrics.quality, metrics::quality(phg, context)}),
            V(metrics.quality) << V(metrics::quality(phg, context)));
 
-    return overall_improvement > 0;
+    return overall_improvement > CombinedGains{};
   }
 
   template<typename GraphAndGainTypes>

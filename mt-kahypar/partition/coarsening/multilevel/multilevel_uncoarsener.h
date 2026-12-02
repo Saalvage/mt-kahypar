@@ -82,7 +82,7 @@ class MultilevelUncoarsener : public IUncoarsener<TypeTraits>,
     return _gain_cache;
   }
 
-  HyperedgeWeight getObjectiveImpl() const override;
+  CombinedGains getObjectiveImpl() const override;
 
   void updateMetricsImpl() override;
 

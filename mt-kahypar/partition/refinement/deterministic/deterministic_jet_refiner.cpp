@@ -53,7 +53,7 @@ bool DeterministicJetRefiner<GraphAndGainTypes>::refineImpl(mt_kahypar_partition
 
     Metrics current_metrics = best_metrics;
     PartitionedHypergraph& phg = utils::cast<PartitionedHypergraph>(hypergraph);
-    const HyperedgeWeight input_quality = best_metrics.quality;
+    const auto input_quality = best_metrics.quality;
     const auto& jet_context = _context.refinement.jet;
     resizeDataStructuresForCurrentK();
 
@@ -131,8 +131,8 @@ void DeterministicJetRefiner<GraphAndGainTypes>::runJetRounds(PartitionedHypergr
             }
             return my_gain;
         };
-        Gain gain = tbb::parallel_reduce(range, 0, accum, std::plus<>());
-        current_metrics.quality -= gain;
+        Gain gain = tbb::parallel_reduce(range, Gain(0), accum, std::plus<>());
+        current_metrics.quality -= CombinedGains{static_cast<float>(gain), 0.f};
         current_metrics.imbalance = metrics::imbalance(phg, _context);
 
         if (GainCache::invalidates_entries && _gain_cache.isInitialized()) {
@@ -164,7 +164,9 @@ void DeterministicJetRefiner<GraphAndGainTypes>::runJetRounds(PartitionedHypergr
 
         if (PartitionedHypergraph::is_graph && !_gain_cache.isInitialized()) {
             timer.start_timer("reb_quality", "Quality after Rebalancing");
-            current_metrics.quality += calculateGainDelta(phg);
+            current_metrics.quality += CombinedGains{
+              static_cast<float>(calculateGainDelta(phg)), 0.f
+            };
             timer.stop_timer("reb_quality");
         }
 
@@ -175,8 +177,13 @@ void DeterministicJetRefiner<GraphAndGainTypes>::runJetRounds(PartitionedHypergr
         // if the parition was ever balanced => look for balanced partition with better quality
         // if the partition was never balanced => look for less imbalanced partition regardless of quality
         if (current_metrics.isBetter(best_metrics)) {
-            if (best_metrics.quality - current_metrics.quality > _context.refinement.jet.relative_improvement_threshold * best_metrics.quality) {
-                rounds_without_improvement = 0;
+            const float jet_threshold_factor = static_cast<float>(_context.refinement.jet.relative_improvement_threshold);
+            const CombinedGains jet_threshold = {
+              best_metrics.quality.high * jet_threshold_factor,
+              best_metrics.quality.low * jet_threshold_factor
+            };
+            if (best_metrics.quality - current_metrics.quality > jet_threshold) {
+              rounds_without_improvement = 0;
             }
             best_metrics = current_metrics;
             _current_partition_is_best = true;
@@ -199,10 +206,10 @@ void DeterministicJetRefiner<GraphAndGainTypes>::computeActiveNodesFromGraph(con
         _part_before_round[hn] = from;
         const bool is_locked = _locks[hn];
         if (!phg.isBorderNode(hn) || is_locked || phg.isFixed(hn)) {
-            _gains_and_target[hn] = { 0, from };
+            _gains_and_target[hn] = { CombinedGains{}, from };
         } else {
             RatingMap& tmp_scores = _gain_computation.localScores();
-            Gain isolated_block_gain = 0;
+            CombinedGains isolated_block_gain = {};
             _gain_computation.precomputeGains(phg, hn, tmp_scores, isolated_block_gain, true);
             // Note: rebalance=true is important here to allow negative gain moves
             Move best_move = _gain_computation.computeMaxGainMoveForScores(phg, tmp_scores, isolated_block_gain, hn,
@@ -210,13 +217,15 @@ void DeterministicJetRefiner<GraphAndGainTypes>::computeActiveNodesFromGraph(con
                 /*consider_non_adjacent_blocks=*/false,
                 /*allow_imbalance=*/true);
             tmp_scores.clear();
-            bool accept_node = (best_move.gain <= 0 || best_move.gain < std::floor(_negative_gain_factor * isolated_block_gain))
+            const double best_gain = CombinedGains::toGain(best_move.gain);
+            const double isolated_gain = CombinedGains::toGain(isolated_block_gain);
+            bool accept_node = (best_move.gain <= CombinedGains{} || best_gain < std::floor(_negative_gain_factor * isolated_gain))
                 && best_move.to != from;
             if (accept_node) {
                 _gains_and_target[hn] = { best_move.gain, best_move.to };
                 _tmp_active_nodes.stream(hn);
             } else {
-                _gains_and_target[hn] = { 0, from };
+                _gains_and_target[hn] = { CombinedGains{}, from };
             }
         }
     });
@@ -235,7 +244,7 @@ Gain DeterministicJetRefiner<GraphAndGainTypes>::performMoveWithAttributedGain(P
     const auto [gain, to] = _gains_and_target[hn];
     Gain attributed_gain = 0;
     auto objective_delta = [&](const SynchronizedEdgeUpdate& sync_update) {
-        attributed_gain -= AttributedGains::gain(sync_update);
+        attributed_gain -= CombinedGains::toGain(AttributedGains::gain(sync_update));
     };
     ASSERT(to >= 0 && to < _current_k);
     changeNodePart(phg, hn, from, to, objective_delta);
@@ -301,7 +310,7 @@ void DeterministicJetRefiner<GraphAndGainTypes>::graphAfterburner(PartitionedHyp
             } else if (sync_update.block_of_other_node == to) {
                 sync_update.pin_count_in_to_part_after++;
             }
-            total_gain += AttributedGains::gain(sync_update);
+            total_gain += CombinedGains::toGain(AttributedGains::gain(sync_update));
         }
 
         if (total_gain <= 0) {
@@ -320,9 +329,9 @@ void DeterministicJetRefiner<GraphAndGainTypes>::hypergraphAfterburner(Partition
     auto afterburn_two_pins = [&](const HyperedgeID& he) {
         HypernodeID a = kInvalidHypernode;
         HypernodeID b = kInvalidHypernode;
-        Gain minGain = std::numeric_limits<Gain>::max();
+        CombinedGains minGain = CombinedGains::max();
         for (const auto pin : phg.pins(he)) {
-            const Gain& gain = _gains_and_target[pin].first;
+            const CombinedGains& gain = _gains_and_target[pin].first;
             if (a == kInvalidHypernode || gain < minGain || (minGain == gain && pin < a)) {
                 b = a;
                 a = pin;
@@ -412,7 +421,7 @@ void DeterministicJetRefiner<GraphAndGainTypes>::hypergraphAfterburner(Partition
             sync_update.to = to;
             sync_update.pin_count_in_from_part_after = sync_update.decrementPinCountInPart(sync_update.from);
             sync_update.pin_count_in_to_part_after = sync_update.incrementPinCountInPart(sync_update.to);
-            const Gain attributedGain = AttributedGains::gain(sync_update);
+            const Gain attributedGain = CombinedGains::toGain(AttributedGains::gain(sync_update));
             if (attributedGain != 0) {
                 _afterburner_gain[pin].fetch_add(attributedGain, std::memory_order_relaxed);
             }
@@ -452,7 +461,7 @@ HyperedgeWeight DeterministicJetRefiner<GraphAndGainTypes>::calculateGainDelta(P
                 } else if (sync_update.block_of_other_node == to) {
                     sync_update.pin_count_in_to_part_after++;
                 }
-                gain_delta.local() += AttributedGains::gain(sync_update);
+                gain_delta.local() += CombinedGains::toGain(AttributedGains::gain(sync_update));
             }
         }
     });
@@ -516,6 +525,7 @@ namespace {
 #define DETERMINISTIC_JET_REFINER(X) DeterministicJetRefiner<X>
 }
 
-
-INSTANTIATE_CLASS_WITH_VALID_TRAITS(DETERMINISTIC_JET_REFINER)
+_INSTANTIATE_CLASS_MACRO_FOR_HYPERGRAPH_COMBINATIONS(DETERMINISTIC_JET_REFINER, StaticHypergraphTypeTraits)
+ENABLE_HIGHEST_QUALITY(_INSTANTIATE_CLASS_MACRO_FOR_HYPERGRAPH_COMBINATIONS(DETERMINISTIC_JET_REFINER, DynamicHypergraphTypeTraits))
+ENABLE_LARGE_K(_INSTANTIATE_CLASS_MACRO_FOR_HYPERGRAPH_COMBINATIONS(DETERMINISTIC_JET_REFINER, LargeKHypergraphTypeTraits))
 }; // namespace

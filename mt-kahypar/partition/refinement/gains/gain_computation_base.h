@@ -43,22 +43,22 @@ namespace mt_kahypar {
 template <class Derived = Mandatory,
           class AttributedGains = Mandatory>
 class GainComputationBase {
-  using DeltaGain = tbb::enumerable_thread_specific<Gain>;
+  using DeltaGain = tbb::enumerable_thread_specific<CombinedGains>;
 
  public:
-  using RatingMap = ds::SparseMap<PartitionID, Gain>;
+  using RatingMap = ds::SparseMap<PartitionID, CombinedGains>;
   using TmpScores = tbb::enumerable_thread_specific<RatingMap>;
-  using Penalty = tbb::enumerable_thread_specific<Gain>;
+  using Penalty = tbb::enumerable_thread_specific<CombinedGains>;
 
   GainComputationBase(const Context& context,
                       const bool disable_randomization) :
     _context(context),
     _disable_randomization(disable_randomization),
-    _deltas(0),
+    _deltas(CombinedGains{}),
     _tmp_scores([&] {
       return constructLocalTmpScores();
     }),
-    _isolated_block_gain(0) { }
+    _isolated_block_gain(CombinedGains{}) { }
 
   template<typename PartitionedHypergraph>
   Move computeMaxGainMove(const PartitionedHypergraph& phg,
@@ -68,12 +68,12 @@ class GainComputationBase {
                           const bool allow_imbalance = false) {
     Derived* derived = static_cast<Derived*>(this);
     RatingMap& tmp_scores = _tmp_scores.local();
-    Gain& isolated_block_gain = _isolated_block_gain.local();
+    CombinedGains& isolated_block_gain = _isolated_block_gain.local();
     derived->precomputeGains(phg, hn, tmp_scores, isolated_block_gain, consider_non_adjacent_blocks);
     Move best_move = computeMaxGainMoveForScores(phg, tmp_scores, isolated_block_gain, hn,
                         rebalance, consider_non_adjacent_blocks, allow_imbalance);
 
-    isolated_block_gain = 0;
+    isolated_block_gain = {};
     tmp_scores.clear();
     return best_move;
   }
@@ -81,7 +81,7 @@ class GainComputationBase {
   template<typename PartitionedHypergraph>
   Move computeMaxGainMoveForScores(const PartitionedHypergraph& phg,
                                    const RatingMap& tmp_scores,
-                                   const Gain isolated_block_gain,
+                                   const CombinedGains isolated_block_gain,
                                    const HypernodeID hn,
                                    const bool rebalance = false,
                                    const bool consider_non_adjacent_blocks = false,
@@ -89,12 +89,12 @@ class GainComputationBase {
     Derived* derived = static_cast<Derived*>(this);
 
     PartitionID from = phg.partID(hn);
-    Move best_move { from, from, hn, rebalance ? std::numeric_limits<Gain>::max() : 0 };
+    Move best_move { from, from, hn, rebalance ? CombinedGains::max() : CombinedGains{} };
     HypernodeWeight hn_weight = phg.nodeWeight(hn);
     int cpu_id = THREAD_ID;
     utils::Randomize& rand = utils::Randomize::instance();
     auto test_and_apply = [&](const PartitionID to,
-                              const Gain score,
+                              const CombinedGains score,
                               const bool no_tie_breaking = false) {
       bool new_best_gain = (score < best_move.gain) ||
                             (score == best_move.gain &&
@@ -113,7 +113,7 @@ class GainComputationBase {
     for ( const auto& entry : tmp_scores ) {
       const PartitionID to = entry.key;
       if (from != to) {
-        const Gain score = derived->gain(entry.value, isolated_block_gain);
+        const CombinedGains score = derived->gain(entry.value, isolated_block_gain);
         test_and_apply(to, score);
       }
     }
@@ -143,7 +143,8 @@ class GainComputationBase {
   }
 
   inline void computeDeltaForHyperedge(const SynchronizedEdgeUpdate& sync_update) {
-    _deltas.local() += AttributedGains::gain(sync_update);
+    const auto gain = AttributedGains::gain(sync_update);
+    _deltas.local() += CombinedGains::fromGain(gain);
   }
 
   // ! Returns the local rating map for block scores
@@ -154,23 +155,23 @@ class GainComputationBase {
   // ! Returns the delta in the objective function for all moves
   // ! performed by the calling thread relative to the last call
   // ! reset()
-  Gain localDelta() {
+  CombinedGains localDelta() {
     return _deltas.local();
   }
 
   // ! Returns the overall delta of all moves performed by
   // ! all threads relative to the last call of reset()
-  Gain delta() const {
-    Gain overall_delta = 0;
-    for (const Gain& delta : _deltas) {
+  CombinedGains delta() const {
+    CombinedGains overall_delta = {};
+    for (const CombinedGains& delta : _deltas) {
       overall_delta += delta;
     }
     return overall_delta;
   }
 
   void reset() {
-    for (Gain& delta : _deltas) {
-      delta = 0;
+    for (CombinedGains& delta : _deltas) {
+      delta = {};
     }
   }
 

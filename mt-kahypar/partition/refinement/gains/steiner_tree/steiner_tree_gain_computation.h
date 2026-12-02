@@ -69,7 +69,7 @@ class SteinerTreeGainComputation : public GainComputationBase<SteinerTreeGainCom
   void precomputeGains(const PartitionedHypergraph& phg,
                        const HypernodeID hn,
                        RatingMap& tmp_scores,
-                       Gain&,
+                       CombinedGains&,
                        const bool consider_non_adjacent_blocks) {
     ASSERT(tmp_scores.size() == 0, "Rating map not empty");
 
@@ -111,13 +111,15 @@ class SteinerTreeGainComputation : public GainComputationBase<SteinerTreeGainCom
       for ( const PartitionID to : adjacent_blocks_view ) {
         const HyperedgeWeight distance_after =
           target_graph->distanceWithBlock(connectivity_set, to);
-        tmp_scores[to] += (distance_after - distance_before) * he_weight;
+        tmp_scores[to] += CombinedGains{
+          static_cast<float>((distance_after - distance_before) * he_weight), 0.f
+        };
       }
     }
   }
 
-  HyperedgeWeight gain(const Gain to_score,
-                       const Gain) {
+  CombinedGains gain(const CombinedGains to_score,
+                     const CombinedGains) {
     return to_score;
   }
 

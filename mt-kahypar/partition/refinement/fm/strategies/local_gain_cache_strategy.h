@@ -54,8 +54,8 @@ namespace mt_kahypar {
 class LocalGainCacheStrategy {
 public:
 
-  using BlockPriorityQueue = ds::ExclusiveHandleHeap< ds::MaxHeap<Gain, PartitionID> >;
-  using VertexPriorityQueue = ds::MaxHeap<Gain, HypernodeID>;    // these need external handles
+  using BlockPriorityQueue = ds::ExclusiveHandleHeap< ds::MaxHeap<CombinedGains, PartitionID> >;
+  using VertexPriorityQueue = ds::MaxHeap<CombinedGains, HypernodeID>;    // these need external handles
 
   static constexpr bool uses_gain_cache = true;
   static constexpr bool maintain_gain_cache_between_rounds = true;
@@ -92,7 +92,7 @@ public:
     const PartitionID pv = phg.partID(v);
     ASSERT(vertexPQs[pv].contains(v));
     const PartitionID designatedTargetV = sharedData.targetPart[v];
-    Gain gain = 0;
+    CombinedGains gain = {};
     PartitionID newTarget = kInvalidPartition;
 
     // Note: During gain updates, we ignore the balance constraint for determining the best target block.
@@ -128,7 +128,7 @@ public:
     while (true) {
       const PartitionID from = blockPQ.top();
       const HypernodeID u = vertexPQs[from].top();
-      const Gain estimated_gain = vertexPQs[from].topKey();
+      const CombinedGains estimated_gain = vertexPQs[from].topKey();
       ASSERT(estimated_gain == blockPQ.topKey());
       auto [to, gain] = computeBestTargetBlock(phg, gain_cache, u, phg.partID(u), false);
 
@@ -201,7 +201,7 @@ private:
 
   template<typename PartitionedHypergraph, typename GainCache>
   MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
-  std::pair<PartitionID, HyperedgeWeight> computeBestTargetBlock(const PartitionedHypergraph& phg,
+  std::pair<PartitionID, CombinedGains> computeBestTargetBlock(const PartitionedHypergraph& phg,
                                                                  const GainCache& gain_cache,
                                                                  const HypernodeID u,
                                                                  const PartitionID from,
@@ -209,12 +209,12 @@ private:
     const HypernodeWeight wu = phg.nodeWeight(u);
     const HypernodeWeight from_weight = phg.partWeight(from);
     PartitionID to = kInvalidPartition;
-    HyperedgeWeight to_benefit = std::numeric_limits<HyperedgeWeight>::lowest();
+    CombinedGains to_benefit = CombinedGains::lowest();
     HypernodeWeight best_to_weight = from_weight - wu;
     for ( const PartitionID& i : gain_cache.adjacentBlocks(u) ) {
       if (i != from) {
         const HypernodeWeight to_weight = phg.partWeight(i);
-        const HyperedgeWeight penalty = gain_cache.benefitTerm(u, i);
+        const CombinedGains penalty = CombinedGains::fromGain(gain_cache.benefitTerm(u, i));
         if ( ( penalty > to_benefit || ( penalty == to_benefit && to_weight < best_to_weight ) ) &&
              (ignore_balance || to_weight + wu <= context.partition.max_part_weights[i]) ) {
           to_benefit = penalty;
@@ -223,28 +223,28 @@ private:
         }
       }
     }
-    const Gain gain = to != kInvalidPartition ? to_benefit - gain_cache.penaltyTerm(u, phg.partID(u))
-                                              : std::numeric_limits<HyperedgeWeight>::lowest();
+    const CombinedGains gain = to != kInvalidPartition ? to_benefit - CombinedGains::fromGain(gain_cache.penaltyTerm(u, phg.partID(u)))
+                                                       : CombinedGains::lowest();
     return std::make_pair(to, gain);
   }
 
   template<typename PartitionedHypergraph, typename GainCache>
   MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
-  std::pair<PartitionID, HyperedgeWeight> bestOfThree(const PartitionedHypergraph& phg,
-                                                      const GainCache& gain_cache,
-                                                      HypernodeID u,
-                                                      PartitionID from,
-                                                      std::array<PartitionID, 3> parts) {
+  std::pair<PartitionID, CombinedGains> bestOfThree(const PartitionedHypergraph& phg,
+                                           const GainCache& gain_cache,
+                                           HypernodeID u,
+                                           PartitionID from,
+                                           std::array<PartitionID, 3> parts) {
     // We ignore balance here to avoid recomputations that involve all blocks (see `updateGain` for details)
     const HypernodeWeight wu = phg.nodeWeight(u);
     const HypernodeWeight from_weight = phg.partWeight(from);
     PartitionID to = kInvalidPartition;
-    HyperedgeWeight to_benefit = std::numeric_limits<HyperedgeWeight>::lowest();
+    CombinedGains to_benefit = CombinedGains::lowest();
     HypernodeWeight best_to_weight = from_weight - wu;
     for (PartitionID i : parts) {
       if (i != from && i != kInvalidPartition) {
         const HypernodeWeight to_weight = phg.partWeight(i);
-        const HyperedgeWeight penalty = gain_cache.benefitTerm(u, i);
+        const CombinedGains penalty = CombinedGains::fromGain(gain_cache.benefitTerm(u, i));
         if ( ( penalty > to_benefit || (penalty == to_benefit && to_weight < best_to_weight) ) ) {
           to_benefit = penalty;
           to = i;
@@ -252,8 +252,8 @@ private:
         }
       }
     }
-    const Gain gain = to != kInvalidPartition ? to_benefit - gain_cache.penaltyTerm(u, phg.partID(u))
-                                              : std::numeric_limits<HyperedgeWeight>::lowest();
+    const CombinedGains gain = to != kInvalidPartition ? to_benefit - CombinedGains::fromGain(gain_cache.penaltyTerm(u, phg.partID(u)))
+                                                       : CombinedGains::lowest();
     return std::make_pair(to, gain);
   }
 

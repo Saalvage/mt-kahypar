@@ -38,7 +38,7 @@ class BottleneckGainComputation : public GainComputationBase<BottleneckGainCompu
   static constexpr bool enable_heavy_assert = true;
 
  public:
-  using RatingMap = typename Base::RatingMap;
+  using RatingMap = ds::SparseMap<PartitionID, HyperedgeWeight>;
 
   static constexpr bool is_independent_of_block = true;
 
@@ -151,6 +151,7 @@ class BottleneckGainComputation : public GainComputationBase<BottleneckGainCompu
           weight_delta = 0;
         }
       }
+      weight_delta = -weight_delta;
     }
   }
 
@@ -198,7 +199,7 @@ class BottleneckGainComputation : public GainComputationBase<BottleneckGainCompu
 
   HyperedgeWeight gain(const Gain to_score,
                        const Gain isolated_block_gain) {
-    return isolated_block_gain + to_score;
+    return isolated_block_gain - to_score;
   }
 
   void changeNumberOfBlocksImpl(const PartitionID) {

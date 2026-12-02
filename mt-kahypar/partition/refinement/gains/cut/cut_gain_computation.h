@@ -60,7 +60,7 @@ class CutGainComputation : public GainComputationBase<CutGainComputation, CutAtt
   void precomputeGains(const PartitionedHypergraph& phg,
                        const HypernodeID hn,
                        RatingMap& tmp_scores,
-                       Gain& isolated_block_gain,
+                       CombinedGains& isolated_block_gain,
                        const bool) {
     ASSERT(tmp_scores.size() == 0, "Rating map not empty");
     PartitionID from = phg.partID(hn);
@@ -71,7 +71,7 @@ class CutGainComputation : public GainComputationBase<CutGainComputation, CutAtt
       if (connectivity == 1 && phg.edgeSize(he) > 1) {
         // In case, the hyperedge is a non-cut hyperedge, we would increase
         // the cut, if we move vertex hn to an other block.
-        isolated_block_gain += weight;
+        isolated_block_gain += CombinedGains{static_cast<float>(weight), 0.f};
       } else if (connectivity == 2 && pin_count_in_from_part == 1) {
         for (const PartitionID& to : phg.connectivitySet(he)) {
           // In case there are only two blocks contained in the current
@@ -79,7 +79,7 @@ class CutGainComputation : public GainComputationBase<CutGainComputation, CutAtt
           // we would make the current hyperedge a non-cut hyperedge when moving
           // vertex hn to the other block.
           if (from != to) {
-            tmp_scores[to] += weight;
+            tmp_scores[to] += CombinedGains{static_cast<float>(weight), 0.f};
           }
         }
       }
@@ -101,8 +101,8 @@ class CutGainComputation : public GainComputationBase<CutGainComputation, CutAtt
     return isolated_block_gain;
   }
 
-  HyperedgeWeight gain(const Gain to_score,
-                       const Gain isolated_block_gain) {
+  CombinedGains gain(const CombinedGains to_score,
+                     const CombinedGains isolated_block_gain) {
     return isolated_block_gain - to_score;
   }
 

@@ -39,7 +39,7 @@ class L2GainComputation : public GainComputationBase<L2GainComputation, L2Attrib
   static constexpr bool enable_heavy_assert = false;
 
  public:
-  using RatingMap = typename Base::RatingMap;
+  using RatingMap = ds::SparseMap<PartitionID, HyperedgeWeight>;
 
   static constexpr bool is_independent_of_block = true;
 

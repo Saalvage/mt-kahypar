@@ -44,7 +44,7 @@ namespace mt_kahypar {
     const vec<Move>& moves;
 
     struct Prefix {
-      Gain gain = 0;                           /** gain when using valid moves up to best_index */
+      CombinedGains gain = {};                 /** gain when using valid moves up to best_index */
       MoveID best_index = 0;                   /** local ID of first move to revert */
       HypernodeWeight heaviest_weight =
               std::numeric_limits<HypernodeWeight>::max();   /** weight of the heaviest part */
@@ -56,7 +56,7 @@ namespace mt_kahypar {
     };
     std::shared_ptr< tbb::enumerable_thread_specific<Prefix> > local_best;
 
-    Gain gain_sum = 0;
+    CombinedGains gain_sum = {};
 
     vec<HypernodeWeight> part_weights;
     const std::vector<HypernodeWeight>& max_part_weights;
@@ -65,7 +65,7 @@ namespace mt_kahypar {
             phg(b.phg),
             moves(b.moves),
             local_best(b.local_best),
-            gain_sum(0),
+            gain_sum({}),
             part_weights(b.part_weights.size(), 0),
             max_part_weights(b.max_part_weights) { }
 
@@ -147,7 +147,7 @@ namespace mt_kahypar {
     }
 
     Prefix finalize(const vec<HypernodeWeight>& initial_part_weights) {
-      Prefix res { 0, 0, *std::max_element(initial_part_weights.begin(), initial_part_weights.end()) };
+      Prefix res { {}, 0, *std::max_element(initial_part_weights.begin(), initial_part_weights.end()) };
       for (const Prefix& x : *local_best) {
         res = std::min(res, x);
       }
@@ -156,11 +156,11 @@ namespace mt_kahypar {
   };
 
   template<typename GraphAndGainTypes>
-  HyperedgeWeight GlobalRollback<GraphAndGainTypes>::revertToBestPrefixParallel(
+  CombinedGains GlobalRollback<GraphAndGainTypes>::revertToBestPrefixParallel(
           PartitionedHypergraph& phg, FMSharedData& sharedData,
           const vec<HypernodeWeight>& partWeights, const std::vector<HypernodeWeight>& maxPartWeights) {
     const MoveID numMoves = sharedData.moveTracker.numPerformedMoves();
-    if (numMoves == 0) return 0;
+    if (numMoves == 0) return {};
 
     const vec<Move>& move_order = sharedData.moveTracker.moveOrder;
 
@@ -217,17 +217,17 @@ namespace mt_kahypar {
         const MoveID m_id = tracker.moveOfNode[v];
         Move& m = tracker.getMove(m_id);
 
-        const HyperedgeWeight benefit = Rollback::benefit(phg, e, m_id, m, r);;
-        const HyperedgeWeight penalty = Rollback::penalty(phg, e, m_id, m, r);
+        const CombinedGains benefit = CombinedGains::fromGain(Rollback::benefit(phg, e, m_id, m, r));
+        const CombinedGains penalty = CombinedGains::fromGain(Rollback::penalty(phg, e, m_id, m, r));
 
-        if ( benefit > 0 ) {
+        if ( benefit > CombinedGains{} ) {
           // increase gain of v by benefit
-          std::atomic_ref(m.gain).fetch_add(benefit, std::memory_order::relaxed);
+          m.gain.atomic_fetch_add(benefit, std::memory_order::relaxed);
         }
 
-        if ( penalty > 0 ) {
+        if ( penalty > CombinedGains{} ) {
           // decrease gain of v by penalty
-          std::atomic_ref(m.gain).fetch_sub(penalty, std::memory_order::relaxed);
+          m.gain.atomic_fetch_sub(penalty, std::memory_order::relaxed);
         }
       }
     }
@@ -285,10 +285,10 @@ namespace mt_kahypar {
         sync_update.to_part_edge_sum_before = phg.partSumCutEdgeWeight(sync_update.to);
       }
       // This is the gain for reverting the move.
-      const HyperedgeWeight attributed_gain = AttributedGains::gain(sync_update);
-      // For recomputed gains, a postive gain means improvement. However, the opposite
+      const CombinedGains attributed_gain = CombinedGains::fromGain(AttributedGains::gain(sync_update));
+      // For recomputed gains, a positive gain means improvement. However, the opposite
       // is the case for attributed gains.
-      std::atomic_ref(m.gain).fetch_add(attributed_gain, std::memory_order::relaxed);
+      m.gain.atomic_fetch_add(attributed_gain, std::memory_order::relaxed);
     }
   }
 
@@ -321,7 +321,7 @@ namespace mt_kahypar {
       Move& first_m = tracker.getMove(tracker.moveOfNode[first_move]);
       // sentinel in case second node was not moved
       const PartitionID tmp_part = phg.partID(second_move);
-      Move tmp_second_m{tmp_part, tmp_part, second_move, 0};
+      Move tmp_second_m{tmp_part, tmp_part, second_move, {}};
       Move& second_m = tracker.wasNodeMovedInThisRound(second_move) ?
         tracker.getMove(tracker.moveOfNode[second_move]) : tmp_second_m;
 
@@ -334,8 +334,8 @@ namespace mt_kahypar {
       sync_update.pin_count_in_to_part_after =
         first_m.to == second_m.from ? 2 : 1;
       sync_update.block_of_other_node = second_m.from;
-      const HyperedgeWeight attributed_gain = AttributedGains::gain(sync_update);
-      std::atomic_ref(first_m.gain).fetch_add(-attributed_gain, std::memory_order::relaxed);
+      const CombinedGains attributed_gain = CombinedGains::fromGain(AttributedGains::gain(sync_update));
+      first_m.gain.atomic_fetch_add(-attributed_gain, std::memory_order::relaxed);
 
       if ( tracker.wasNodeMovedInThisRound(second_move) )  {
         // Compute gain of second move
@@ -346,8 +346,8 @@ namespace mt_kahypar {
         sync_update.pin_count_in_to_part_after =
           first_m.to == second_m.to ? 2 : 1;
         sync_update.block_of_other_node = first_m.to;
-        const HyperedgeWeight attributed_gain = AttributedGains::gain(sync_update);
-        std::atomic_ref(second_m.gain).fetch_add(-attributed_gain, std::memory_order::relaxed);
+        const CombinedGains attributed_gain = CombinedGains::fromGain(AttributedGains::gain(sync_update));
+        second_m.gain.atomic_fetch_add(-attributed_gain, std::memory_order::relaxed);
       }
     }
   }
@@ -369,7 +369,7 @@ namespace mt_kahypar {
     };
 
     tbb::parallel_for(MoveID(0), tracker.numPerformedMoves(), [&](MoveID m_id) {
-      tracker.moveOrder[m_id].gain = 0;
+      tracker.moveOrder[m_id].gain = {};
     });
 
     if (context.refinement.fm.iter_moves_on_recalc) {
@@ -397,7 +397,7 @@ namespace mt_kahypar {
   }
 
   template<typename GraphAndGainTypes>
-  HyperedgeWeight GlobalRollback<GraphAndGainTypes>::revertToBestPrefixSequential(
+  CombinedGains GlobalRollback<GraphAndGainTypes>::revertToBestPrefixSequential(
     PartitionedHypergraph& phg,
     FMSharedData& sharedData,
     const vec<HypernodeWeight>&,
@@ -423,10 +423,10 @@ namespace mt_kahypar {
     }
 
     // roll forward sequentially
-    Gain best_gain = 0, gain_sum = 0;
+    CombinedGains best_gain = {}, gain_sum = {};
     MoveID best_index = 0;
     auto attributed_gains = [&](const SynchronizedEdgeUpdate& sync_update) {
-      gain_sum -= AttributedGains::gain(sync_update);
+      gain_sum -= CombinedGains::fromGain(AttributedGains::gain(sync_update));
     };
     for (MoveID localMoveID = 0; localMoveID < numMoves; ++localMoveID) {
       const Move& m = move_order[localMoveID];
@@ -498,14 +498,14 @@ namespace mt_kahypar {
       if (!m.isValid())
         continue;
 
-      Gain gain = 0;
+      CombinedGains gain = {};
       auto attributed_gains = [&](const SynchronizedEdgeUpdate& sync_update) {
-        gain -= AttributedGains::gain(sync_update);
+        gain -= CombinedGains::fromGain(AttributedGains::gain(sync_update));
       };
 
       ASSERT(gain_cache.penaltyTerm(m.node, phg.partID(m.node)) == gain_cache.recomputePenaltyTerm(phg, m.node));
       ASSERT(gain_cache.benefitTerm(m.node, m.to) == gain_cache.recomputeBenefitTerm(phg, m.node, m.to));
-      const Gain gain_in_cache = gain_cache.gain(m.node, m.from, m.to);
+      const CombinedGains gain_in_cache = CombinedGains::fromGain(gain_cache.gain(m.node, m.from, m.to));
       unused(gain_in_cache);
 
       // const HyperedgeWeight objective_before_move =

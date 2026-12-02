@@ -45,17 +45,27 @@ namespace rebalancer {
   struct GuardedPQ {
     GuardedPQ(PosT *handles, size_t num_nodes) : pq(handles, num_nodes) { }
 
+    GuardedPQ(const GuardedPQ&) = delete;
+    GuardedPQ& operator=(const GuardedPQ&) = delete;
+
+    GuardedPQ(GuardedPQ&& other) noexcept :
+      lock(),
+      pq(std::move(other.pq)),
+      top_key(other.top_key.load(std::memory_order_relaxed)) { }
+
+    GuardedPQ& operator=(GuardedPQ&&) = delete;
+
     SpinLock lock;
-    ds::MaxHeap<float, HypernodeID> pq;
-    AtomicFloat top_key = AtomicFloat(std::numeric_limits<float>::lowest());
+    ds::MaxHeap<CombinedGains, HypernodeID> pq;
+    std::atomic<CombinedGains> top_key = CombinedGains::lowest();
 
     void reset() {
       pq.clear();
-      top_key.store(std::numeric_limits<float>::lowest(), std::memory_order_relaxed);
+      top_key.store(CombinedGains::lowest(), std::memory_order_relaxed);
     }
 
     void updateKey() {
-      top_key.store(pq.empty() ? std::numeric_limits<float>::lowest() : pq.topKey(), std::memory_order_relaxed);
+      top_key.store(pq.empty() ? CombinedGains::lowest() : pq.topKey(), std::memory_order_relaxed);
     }
   };
 
@@ -136,7 +146,7 @@ private:
 
   void insertNodesInOverloadedBlocks(mt_kahypar_partitioned_hypergraph_t& hypergraph);
 
-  void findMoves(mt_kahypar_partitioned_hypergraph_t& hypergraph, Gain& attributed_gain, size_t& global_move_id);
+  void findMoves(mt_kahypar_partitioned_hypergraph_t& hypergraph, CombinedGains& attributed_gain, size_t& global_move_id);
 
   const Context& _context;
   GainCache& _gain_cache;

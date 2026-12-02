@@ -67,7 +67,7 @@ namespace mt_kahypar {
     }
 
     if (_context.type == ContextType::main) {
-      _context.initial_km1 = _current_metrics.quality;
+      _context.initial_km1 = static_cast<size_t>(_current_metrics.quality.pack());
     }
 
     // For initial partitioning, we compactify the node IDs of smallest hypergraph to
@@ -98,7 +98,7 @@ namespace mt_kahypar {
     // Enable progress bar if logging is enabled
     if ( _context.partition.enable_logging && _context.partition.enable_progress_bar && !debug ) {
       _progress.enable();
-      _progress.setObjective(_current_metrics.quality);
+      _progress.setObjective(static_cast<int64_t>(_current_metrics.quality.pack()));
       _progress += _uncoarseningData.compactified_hg->initialNumNodes();
     }
 
@@ -182,7 +182,7 @@ namespace mt_kahypar {
         ++_stats.num_batches;
         _stats.total_batch_sizes += batch.size();
         // Update Progress Bar
-        _progress.setObjective(_current_metrics.quality);
+        _progress.setObjective(static_cast<int64_t>(_current_metrics.quality.pack()));
         _progress += batch.size();
         _stats.current_number_of_nodes += batch.size();
       }
@@ -208,7 +208,7 @@ namespace mt_kahypar {
       // After restoring all single-pin and identical-nets, we perform an additional
       // refinement step on all border nodes.
       IUncoarsener<TypeTraits>::refine();
-      _progress.setObjective(_current_metrics.quality);
+      _progress.setObjective(static_cast<int64_t>(_current_metrics.quality.pack()));
       _uncoarseningData.round_coarsening_times.pop_back();
     }
 
@@ -217,12 +217,12 @@ namespace mt_kahypar {
     if ( _hierarchy.empty() ) {
       // After we reach the top-level hypergraph, we perform an additional
       // refinement step on all border nodes.
-      const HyperedgeWeight objective_before = _current_metrics.quality;
+      const CombinedGains objective_before = _current_metrics.quality;
       const double time_limit = Base::refinementTimeLimit(_context, _uncoarseningData.round_coarsening_times.back());
       globalRefine(*_uncoarseningData.partitioned_hg, time_limit);
       _uncoarseningData.round_coarsening_times.pop_back();
       ASSERT(_uncoarseningData.round_coarsening_times.size() == 0);
-      const HyperedgeWeight objective_after = _current_metrics.quality;
+      const CombinedGains objective_after = _current_metrics.quality;
       if ( _context.partition.enable_logging
            && _context.partition.verbose_logging
            && objective_after < objective_before ) {
@@ -253,14 +253,14 @@ namespace mt_kahypar {
   }
 
   template<typename TypeTraits>
-  HyperedgeWeight NLevelUncoarsener<TypeTraits>::getObjectiveImpl() const {
+  CombinedGains NLevelUncoarsener<TypeTraits>::getObjectiveImpl() const {
     return _current_metrics.quality;
   }
 
   template<typename TypeTraits>
   void NLevelUncoarsener<TypeTraits>::updateMetricsImpl() {
     _current_metrics = Base::initializeMetrics(*_uncoarseningData.partitioned_hg);
-    _progress.setObjective(_current_metrics.quality);
+    _progress.setObjective(static_cast<int64_t>(_current_metrics.quality.pack()));
   }
 
   template<typename TypeTraits>
@@ -356,7 +356,7 @@ namespace mt_kahypar {
       runInGlobalRefinementContext([&]{
         while( improvement_found ) {
           improvement_found = false;
-          const HyperedgeWeight metric_before = _current_metrics.quality;
+          const CombinedGains metric_before = _current_metrics.quality;
 
           IRefiner* lp_ptr = _global_label_propagation ? _global_label_propagation.get() : _label_propagation.get();
           if ( lp_ptr && _context.refinement.label_propagation.algorithm != LabelPropagationAlgorithm::do_nothing ) {
@@ -398,9 +398,9 @@ namespace mt_kahypar {
                 "does not match the metric updated by the refiners" << V(_current_metrics.quality));
           }
 
-          const HyperedgeWeight metric_after = _current_metrics.quality;
+          const CombinedGains metric_after = _current_metrics.quality;
           const double relative_improvement = 1.0 -
-            static_cast<double>(metric_after) / metric_before;
+            metric_after.pack() / metric_before.pack();
           if ( !_context.refinement.global.refine_until_no_improvement ||
               relative_improvement <= _context.refinement.relative_improvement_threshold ) {
             break;

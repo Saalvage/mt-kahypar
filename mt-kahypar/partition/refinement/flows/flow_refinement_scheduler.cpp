@@ -258,7 +258,7 @@ bool FlowRefinementScheduler<GraphAndGainTypes>::refineImpl(mt_kahypar_partition
                                                             const double)  {
   PartitionedHypergraph& phg = utils::cast<PartitionedHypergraph>(hypergraph);
   ASSERT(_phg == &phg);
-  _active_block_scheduler.setObjective(best_metrics.quality);
+  _active_block_scheduler.setObjective(best_metrics.quality.pack());
 
   TimeLimitTracker tracker;
   std::atomic<HyperedgeWeight> overall_delta(0);
@@ -338,9 +338,12 @@ bool FlowRefinementScheduler<GraphAndGainTypes>::refineImpl(mt_kahypar_partition
   }(), "Concurrent part weight updates failed!");
 
   // Update metrics statistics
-  HEAVY_REFINEMENT_ASSERT(best_metrics.quality + overall_delta == metrics::quality(phg, _context),
-    V(best_metrics.quality) << V(overall_delta) << V(metrics::quality(phg, _context)));
-  best_metrics.quality += overall_delta;
+  const CombinedGains combined_delta{
+    static_cast<float>(overall_delta.load(std::memory_order_relaxed)), 0.f
+  };
+  HEAVY_REFINEMENT_ASSERT(best_metrics.quality + combined_delta == metrics::quality(phg, _context),
+    V(best_metrics.quality) << V(combined_delta) << V(metrics::quality(phg, _context)));
+  best_metrics.quality += combined_delta;
   best_metrics.imbalance = metrics::imbalance(phg, _context);
   _stats.update_global_stats();
 
@@ -495,7 +498,8 @@ HyperedgeWeight FlowRefinementScheduler<GraphAndGainTypes>::applyMoves(const uin
   HyperedgeWeight improvement = 0;
   vec<std::pair<HyperedgeID, PartitionID>> new_cut_hes;
   auto delta_func = [&](const SynchronizedEdgeUpdate& sync_update) {
-    improvement -= AttributedGains::gain(sync_update);
+    const auto gain = AttributedGains::gain(sync_update);
+    improvement -= CombinedGains::toGain(gain);
 
     // Collect hyperedges with new blocks in its connectivity set
     if ( sync_update.pin_count_in_to_part_after == 1 ) {

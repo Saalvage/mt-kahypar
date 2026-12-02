@@ -70,8 +70,8 @@ namespace mt_kahypar::io::csv {
     s << metrics::imbalance(phg, context).imbalance_value << sep;
 
     s << context.partition.objective << sep;
-    s << metrics::quality(phg, Objective::km1) << sep;
-    s << metrics::quality(phg, Objective::cut) << sep;
+    s << metrics::base_quality(phg, Objective::km1) << sep;
+    s << metrics::base_quality(phg, Objective::cut) << sep;
     s << context.initial_km1 << sep;
     s << elapsed_seconds.count() << sep;
 

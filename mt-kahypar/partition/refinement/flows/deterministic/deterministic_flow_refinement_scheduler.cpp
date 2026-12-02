@@ -71,7 +71,8 @@ bool DeterministicFlowRefinementScheduler<GraphAndGainTypes>::refineImpl(mt_kahy
   Metrics current_metrics = best_metrics;
 
   HyperedgeWeight overall_delta = 0;
-  HyperedgeWeight min_improvement = _context.refinement.flows.min_relative_improvement_per_round * current_metrics.quality;
+  HyperedgeWeight min_improvement = static_cast<HyperedgeWeight>(
+    _context.refinement.flows.min_relative_improvement_per_round * current_metrics.quality.pack());
   std::atomic<HyperedgeWeight> round_delta(std::numeric_limits<HyperedgeWeight>::max());
   tbb::concurrent_queue<BlockPair> scheduled_blocks;
   vec<std::pair<BlockPair, MoveSequence>> resulting_moves;
@@ -157,17 +158,20 @@ bool DeterministicFlowRefinementScheduler<GraphAndGainTypes>::refineImpl(mt_kahy
       num_scheduled_blocks = _schedule.getNextMatching(scheduled_blocks);
       ASSERT(!best_metrics.imbalance.isValidPartition() || metrics::isValidPartition(phg, _context));
     }
-    overall_delta += round_delta;
-    current_metrics.quality -= round_delta;
+    const HyperedgeWeight round_improvement = round_delta.load(std::memory_order_relaxed);
+    overall_delta += round_improvement;
+    current_metrics.quality -= CombinedGains{static_cast<float>(round_improvement), 0.f};
+
     _schedule.resetForNewRound();
     DBG << "Round" << round << "finished, delta =" << round_delta
         << "(current quality=" << current_metrics.quality << ")";
   }
 
   // Update metrics statistics
-  HEAVY_REFINEMENT_ASSERT(best_metrics.quality - overall_delta == metrics::quality(phg, _context),
+  const CombinedGains combined_overall_delta{static_cast<float>(overall_delta), 0.f};
+  HEAVY_REFINEMENT_ASSERT(best_metrics.quality - combined_overall_delta == metrics::quality(phg, _context),
     V(best_metrics.quality) << V(overall_delta) << V(metrics::quality(phg, _context)));
-  best_metrics.quality -= overall_delta;
+  best_metrics.quality -= combined_overall_delta;
   best_metrics.imbalance = metrics::imbalance(phg, _context);
 
   // Update Gain Cache
@@ -248,7 +252,8 @@ HyperedgeWeight DeterministicFlowRefinementScheduler<GraphAndGainTypes>::applyMo
         if (sync_update.pin_count_in_to_part_after == 1) {
           _new_cut_hes.stream(NewCutHyperedge {sync_update.he, move.to});
         }
-        improvement -= AttributedGains::gain(sync_update);
+        const auto gain = AttributedGains::gain(sync_update);
+        improvement -= CombinedGains::toGain(gain);
       };
 
       changeNodePart(phg, _gain_cache, move.node, move.from,

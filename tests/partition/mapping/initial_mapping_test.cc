@@ -136,7 +136,7 @@ TYPED_TEST(InitialMappingTest, FindsSimpleImprovement) {
 
   this->computeMapping();
 
-  ASSERT_EQ(metrics::quality(this->partitioned_hypergraph, this->context), 2);
+  ASSERT_EQ(metrics::base_quality(this->partitioned_hypergraph, this->context), 2);
 }
 
 
@@ -158,7 +158,7 @@ TYPED_TEST(InitialMappingTest, FindsImprovementsWithFixedVertices) {
 
   ASSERT_EQ(this->partitioned_hypergraph.partID(0), 0);
   ASSERT_EQ(this->partitioned_hypergraph.partID(3), 3);
-  ASSERT_EQ(metrics::quality(this->partitioned_hypergraph, this->context), 5);
+  ASSERT_EQ(metrics::base_quality(this->partitioned_hypergraph, this->context), 5);
 }
 
 
@@ -177,14 +177,14 @@ TYPED_TEST(InitialMappingTest, WorksWithAllVerticesFixed) {
   }
   this->partitioned_hypergraph.initializePartition();
 
-  HyperedgeWeight initial_quality = metrics::quality(this->partitioned_hypergraph, this->context);
+  HyperedgeWeight initial_quality = metrics::base_quality(this->partitioned_hypergraph, this->context);
 
   this->computeMapping();
 
   for (HypernodeID hn = 0; hn < 8; ++hn) {
     ASSERT_EQ(this->partitioned_hypergraph.partID(hn), hn);
   }
-  ASSERT_EQ(metrics::quality(this->partitioned_hypergraph, this->context), initial_quality);
+  ASSERT_EQ(metrics::base_quality(this->partitioned_hypergraph, this->context), initial_quality);
 }
 
 
@@ -199,14 +199,14 @@ TYPED_TEST(InitialMappingTest, FindsImprovementsWithIndividualBlockWeights) {
   }
   this->partitioned_hypergraph.initializePartition();
 
-  HyperedgeWeight initial_quality = metrics::quality(this->partitioned_hypergraph, this->context);
+  HyperedgeWeight initial_quality = metrics::base_quality(this->partitioned_hypergraph, this->context);
 
   this->computeMapping();
 
   for (PartitionID block = 0; block < 8; ++block) {
     ASSERT_LE(this->partitioned_hypergraph.partWeight(block), this->context.partition.max_part_weights[block]);
   }
-  ASSERT_LT(metrics::quality(this->partitioned_hypergraph, this->context), initial_quality);
+  ASSERT_LT(metrics::base_quality(this->partitioned_hypergraph, this->context), initial_quality);
 }
 
 }

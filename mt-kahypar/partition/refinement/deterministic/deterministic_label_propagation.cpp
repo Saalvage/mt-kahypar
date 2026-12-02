@@ -87,7 +87,7 @@ namespace mt_kahypar {
           if (phg.isFixed(u) || !phg.nodeIsEnabled(u) || !phg.isBorderNode(u)) return;
           Move move = gain_computation.computeMaxGainMove(phg, u, /*rebalance=*/false, /*consider_non_adjacent_blocks=*/false, /*allow_imbalance=*/true);
           move.gain = -move.gain;
-          if (move.gain > 0 && move.to != phg.partID(u)) {
+          if (move.gain > CombinedGains{} && move.to != phg.partID(u)) {
             moves.push_back_buffered(move);
           }
         });
@@ -118,7 +118,7 @@ namespace mt_kahypar {
       }
     }
 
-    best_metrics.quality -= overall_improvement;
+    best_metrics.quality -= CombinedGains{static_cast<float>(overall_improvement), 0.f};
     best_metrics.imbalance = metrics::imbalance(phg, context);
     if (context.type == ContextType::main) {
       DBG << V(best_metrics.quality) << V(best_metrics.imbalance);
@@ -134,7 +134,7 @@ namespace mt_kahypar {
           PartitionedHypergraph& phg, const Move& m, bool activate_neighbors) {
     Gain attributed_gain = 0;
     auto objective_delta = [&](const SynchronizedEdgeUpdate& sync_update) {
-      attributed_gain -= AttributedGains::gain(sync_update);
+      attributed_gain -= CombinedGains::toGain(AttributedGains::gain(sync_update));
     };
     const bool was_moved = phg.changeNodePart(m.node, m.from, m.to, objective_delta);
     if (context.refinement.deterministic_refinement.use_active_node_set && activate_neighbors && was_moved) {
@@ -172,7 +172,7 @@ namespace mt_kahypar {
       }
       return my_gain;
     };
-    return tbb::parallel_reduce(range, 0, accum, std::plus<>());
+    return tbb::parallel_reduce(range, Gain(0), accum, std::plus<>());
   }
 
   template<typename PartitionedHypergraph>
@@ -510,6 +510,7 @@ namespace mt_kahypar {
     #define DETERMINISTIC_LABEL_PROPAGATION_REFINER(X) DeterministicLabelPropagationRefiner<X>
   }
 
-
-  INSTANTIATE_CLASS_WITH_VALID_TRAITS(DETERMINISTIC_LABEL_PROPAGATION_REFINER)
+  _INSTANTIATE_CLASS_MACRO_FOR_HYPERGRAPH_COMBINATIONS(DETERMINISTIC_LABEL_PROPAGATION_REFINER, StaticHypergraphTypeTraits)
+  ENABLE_HIGHEST_QUALITY(_INSTANTIATE_CLASS_MACRO_FOR_HYPERGRAPH_COMBINATIONS(DETERMINISTIC_LABEL_PROPAGATION_REFINER, DynamicHypergraphTypeTraits))
+  ENABLE_LARGE_K(_INSTANTIATE_CLASS_MACRO_FOR_HYPERGRAPH_COMBINATIONS(DETERMINISTIC_LABEL_PROPAGATION_REFINER, LargeKHypergraphTypeTraits))
 } // namespace mt_kahypar

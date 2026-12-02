@@ -63,7 +63,7 @@ class IFMStrategy {
     return isUnconstrainedRoundImpl(round);
   }
 
-  void reportImprovement(size_t round, Gain absolute_improvement, double relative_improvement) {
+  void reportImprovement(size_t round, CombinedGains absolute_improvement, double relative_improvement) {
     reportImprovementImpl(round, absolute_improvement, relative_improvement);
   }
 
@@ -84,7 +84,7 @@ class IFMStrategy {
 
   virtual bool isUnconstrainedRoundImpl(size_t round) const = 0;
 
-  virtual void reportImprovementImpl(size_t, Gain, double) {
+  virtual void reportImprovementImpl(size_t, CombinedGains, double) {
     // most strategies don't use this
   }
 };

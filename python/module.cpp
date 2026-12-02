@@ -730,7 +730,7 @@ Construct a partitioned hypergraph from this hypergraph.
           TargetGraph target_graph(target_graph_cast(graph).copy());
           target_graph.precomputeDistances(4);
           phg.setTargetGraph(&target_graph);
-          return metrics::quality(phg, Objective::steiner_tree);
+          return metrics::base_(phg, Objective::steiner_tree);
         });
       }, "Computes the sum-of-external-degree metric of the partition", py::arg("target_graph"))
     .def("is_compatible",

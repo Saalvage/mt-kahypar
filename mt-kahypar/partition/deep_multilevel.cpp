@@ -430,7 +430,7 @@ const DeepPartitioningResult<TypeTraits>& select_best_partition(
   const Context& context,
   const PartitionID k,
   const RBTree& rb_tree) {
-  vec<HyperedgeWeight> objectives(partitions.size(), 0);
+  vec<CombinedGains> objectives(partitions.size(), CombinedGains{});
   vec<uint8_t> isBalanced(partitions.size(), static_cast<uint8_t>(false));
 
   // Compute objective value and perform balance check for each partition
@@ -543,7 +543,7 @@ void bipartition_each_block(typename TypeTraits::PartitionedHypergraph& partitio
                             const RBTree& rb_tree,
                             vec<uint8_t>& already_cut,
                             const PartitionID current_k,
-                            const HyperedgeWeight current_objective,
+                            const CombinedGains current_objective,
                             const bool progress_bar_enabled) {
   using Hypergraph = typename TypeTraits::Hypergraph;
   utils::Timer& timer = utils::Utilities::instance().getTimer(context.utility_id);
@@ -568,7 +568,7 @@ void bipartition_each_block(typename TypeTraits::PartitionedHypergraph& partitio
 
   timer.start_timer("bipartition_blocks", "Bipartition Blocks");
   const bool was_enabled_before = disableTimerAndStats(context); // n-level disables timer
-  utils::ProgressBar progress(current_k, current_objective, progress_bar_enabled);
+  utils::ProgressBar progress(current_k, current_objective.pack(), progress_bar_enabled);
   vec<DeepPartitioningResult<TypeTraits>> bipartitions(current_k);
   vec<PartitionID> block_ranges(1, 0);
   tbb::task_group tg;
@@ -588,7 +588,7 @@ void bipartition_each_block(typename TypeTraits::PartitionedHypergraph& partitio
           info, target_blocks.first, target_blocks.second);
         bipartitions[block].partitioned_hg.setHypergraph(bipartitions[block].hypergraph);
         progress.addToObjective(progress_bar_enabled ?
-          metrics::quality(bipartitions[block].partitioned_hg, Objective::cut) : 0 );
+          metrics::base_quality(bipartitions[block].partitioned_hg, Objective::cut) : 0 );
         progress += 1;
       });
       block_ranges.push_back(block_ranges.back() + 2);
@@ -608,7 +608,7 @@ void bipartition_each_block(typename TypeTraits::PartitionedHypergraph& partitio
   timer.stop_timer("apply_bipartitions");
 
   ASSERT([&] {
-    HyperedgeWeight expected_objective = current_objective;
+    CombinedGains expected_objective = current_objective;
     for ( PartitionID block = 0; block < current_k; ++block ) {
       const PartitionID desired_blocks = rb_tree.desiredNumberOfBlocks(current_k, block);
       if ( desired_blocks > 1 ) {
@@ -885,24 +885,24 @@ PartitionID deep_multilevel_partitioning(typename TypeTraits::PartitionedHypergr
 
       adapt_contraction_limit_for_recursive_bipartitioning(next_k);
       // Improve partition
-      const HyperedgeWeight obj_before = uncoarsener->getObjective();
+      const CombinedGains obj_before = uncoarsener->getObjective();
       uncoarsener->refine();
-      const HyperedgeWeight obj_after = uncoarsener->getObjective();
+      const CombinedGains obj_after = uncoarsener->getObjective();
       if ( context.partition.enable_logging && context.partition.verbose_logging && context.type == ContextType::main ) {
         LOG << "Refinement improved" << context.partition.objective
             << "from" << obj_before << "to" << obj_after
-            << "( Improvement =" << ((double(obj_before) / obj_after - 1.0) * 100.0) << "% )\n";
+            << "( Improvement =" << ((double(obj_before.pack()) / obj_after.pack() - 1.0) * 100.0) << "% )\n";
       }
     }
 
     // Perform next uncontraction step and improve solution
-    const HyperedgeWeight obj_before = uncoarsener->getObjective();
+    const CombinedGains obj_before = uncoarsener->getObjective();
     uncoarsener->projectToNextLevelAndRefine();
-    const HyperedgeWeight obj_after = uncoarsener->getObjective();
+    const CombinedGains obj_after = uncoarsener->getObjective();
     if ( context.partition.enable_logging && context.partition.verbose_logging && context.type == ContextType::main ) {
       LOG << "Refinement after projecting partition to next level improved"
           << context.partition.objective << "from" << obj_before << "to" << obj_after
-          << "( Improvement =" << ((double(obj_before) / obj_after - 1.0) * 100.0) << "% )\n";
+          << "( Improvement =" << ((double(obj_before.pack()) / obj_after.pack() - 1.0) * 100.0) << "% )\n";
     }
   }
 
@@ -929,13 +929,13 @@ PartitionID deep_multilevel_partitioning(typename TypeTraits::PartitionedHypergr
 
     adapt_contraction_limit_for_recursive_bipartitioning(next_k);
     // Improve partition
-    const HyperedgeWeight obj_before = uncoarsener->getObjective();
+    const CombinedGains obj_before = uncoarsener->getObjective();
     uncoarsener->refine();
-    const HyperedgeWeight obj_after = uncoarsener->getObjective();
+    const CombinedGains obj_after = uncoarsener->getObjective();
     if ( context.partition.enable_logging && context.partition.verbose_logging && context.type == ContextType::main ) {
       LOG << "Refinement improved" << context.partition.objective
           << "from" << obj_before << "to" << obj_after
-          << "( Improvement =" << ((double(obj_before) / obj_after - 1.0) * 100.0) << "% )\n";
+          << "( Improvement =" << ((double(obj_before.pack()) / obj_after.pack() - 1.0) * 100.0) << "% )\n";
     }
   }
 

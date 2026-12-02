@@ -112,8 +112,10 @@ class GraphSteinerTreeGainComputation : public GainComputationBase<GraphSteinerT
     const TargetGraph& target_graph = *phg.targetGraph();
     for ( const PartitionID& j : adjacent_blocks_view ) {
       for ( const PartitionID k : adjacent_blocks_view ) {
-        tmp_scores[j] -= ( target_graph.distance(from, k) -
-          target_graph.distance(j, k) ) * incident_edge_weights[k];
+        tmp_scores[j] -= CombinedGains{
+          static_cast<float>((target_graph.distance(from, k) - target_graph.distance(j, k)) * incident_edge_weights[k]),
+          0.f
+        };
       }
     }
 

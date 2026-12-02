@@ -69,8 +69,8 @@ class InitialPartitioningDataContainer {
       _imbalance(imbalance) { }
 
     bool is_other_better(const PartitioningResult& other) const {
-      Metrics my_metric{_objective, _imbalance};
-      Metrics other_metric{other._objective, other._imbalance};
+      BaseMetrics my_metric{_objective, _imbalance};
+      BaseMetrics other_metric{other._objective, other._imbalance};
       return other_metric.isBetter(my_metric) ||
              ( other_metric.isEqual(my_metric)     // tie breaking for deterministic mode
                 && std::tie(other._random_tag, other._deterministic_tag) < std::tie(_random_tag, _deterministic_tag) );
@@ -236,8 +236,8 @@ class InitialPartitioningDataContainer {
           return true;
         } (), "There are unassigned hypernodes!");
 
-      Metrics current_metric;
-      current_metric.quality = metrics::quality(_partitioned_hypergraph, _context, false);
+      BaseMetrics current_metric;
+      current_metric.quality = metrics::base_quality(_partitioned_hypergraph, _context, false);
       current_metric.imbalance = metrics::imbalance(_partitioned_hypergraph, _context);
 
       const HyperedgeWeight quality_before_refinement = current_metric.quality;
@@ -261,7 +261,7 @@ class InitialPartitioningDataContainer {
 
     PartitioningResult performRefinementOnPartition(vec<PartitionID>& partition,
                                                     PartitioningResult& input, std::mt19937& prng) {
-      Metrics current_metric = { input._objective, input._imbalance };
+      BaseMetrics current_metric = { input._objective, input._imbalance };
 
       _partitioned_hypergraph.resetPartition();
 
@@ -273,7 +273,7 @@ class InitialPartitioningDataContainer {
       }
 
       HEAVY_INITIAL_PARTITIONING_ASSERT(
-        current_metric.quality == metrics::quality(_partitioned_hypergraph, _context, false));
+        current_metric.quality == metrics::base_quality(_partitioned_hypergraph, _context, false));
 
       refineCurrentPartition(current_metric, prng);
 
@@ -307,7 +307,7 @@ class InitialPartitioningDataContainer {
       }
     }
 
-    void refineCurrentPartition(Metrics& current_metric, std::mt19937& prng) {
+    void refineCurrentPartition(BaseMetrics& current_metric, std::mt19937& prng) {
       if ( _context.partition.k == 2 && _twoway_fm ) {
         bool improvement = true;
         for ( size_t i = 0; i < _context.initial_partitioning.fm_refinment_rounds && improvement; ++i ) {
@@ -317,12 +317,18 @@ class InitialPartitioningDataContainer {
         mt_kahypar_partitioned_hypergraph_t phg =
           utils::partitioned_hg_cast(_partitioned_hypergraph);
         _label_propagation->initialize(phg);
-        _label_propagation->refine(phg, {}, current_metric,
+        Metrics current_combined_metric = {
+          CombinedGains::fromGain(current_metric.quality),
+          current_metric.imbalance
+        };
+        _label_propagation->refine(phg, {}, current_combined_metric,
           std::numeric_limits<double>::max());
+        current_metric.quality = static_cast<HyperedgeWeight>(CombinedGains::toGain(current_combined_metric.quality));
+        current_metric.imbalance = current_combined_metric.imbalance;
       }
 
       HEAVY_INITIAL_PARTITIONING_ASSERT(
-        current_metric.quality == metrics::quality(_partitioned_hypergraph, _context, false));
+        current_metric.quality == metrics::base_quality(_partitioned_hypergraph, _context, false));
     }
 
     void aggregate_stats(parallel::scalable_vector<utils::InitialPartitionerSummary>& main_stats) const {
@@ -661,8 +667,8 @@ class InitialPartitioningDataContainer {
     }
 
     _partitioned_hg.initializePartition();
-    ASSERT(best_feasible_objective == metrics::quality(_partitioned_hg, _context, false),
-           V(best_feasible_objective) << V(metrics::quality(_partitioned_hg, _context, false)));
+    ASSERT(best_feasible_objective == metrics::base_quality(_partitioned_hg, _context, false),
+           V(best_feasible_objective) << V(metrics::base_quality(_partitioned_hg, _context, false)));
     utils::Utilities::instance().getInitialPartitioningStats(
       _context.utility_id).add_initial_partitioning_result(best_flat_algo, number_of_threads, stats);
   }

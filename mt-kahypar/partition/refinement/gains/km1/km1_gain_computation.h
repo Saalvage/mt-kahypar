@@ -58,7 +58,7 @@ class Km1GainComputation : public GainComputationBase<Km1GainComputation, Km1Att
   void precomputeGains(const PartitionedHypergraph& phg,
                        const HypernodeID hn,
                        RatingMap& tmp_scores,
-                       Gain& isolated_block_gain,
+                       CombinedGains& isolated_block_gain,
                        const bool) {
     ASSERT(tmp_scores.size() == 0, "Rating map not empty");
     PartitionID from = phg.partID(hn);
@@ -73,7 +73,7 @@ class Km1GainComputation : public GainComputationBase<Km1GainComputation, Km1Att
       // the edge weight of all those edges and add it later to move gain
       // to all other blocks.
       if ( pin_count_in_from_part > 1 ) {
-        isolated_block_gain += he_weight;
+        isolated_block_gain += CombinedGains{static_cast<float>(he_weight), 0.f};
       }
 
       // Substract edge weight of all incident blocks.
@@ -81,7 +81,7 @@ class Km1GainComputation : public GainComputationBase<Km1GainComputation, Km1Att
       // we will later add that edge weight to the gain (see internal_weight).
       for (const PartitionID& to : phg.connectivitySet(he)) {
         if (from != to) {
-          tmp_scores[to] += he_weight;
+          tmp_scores[to] += CombinedGains{static_cast<float>(he_weight), 0.f};
         }
       }
     }
@@ -101,8 +101,8 @@ class Km1GainComputation : public GainComputationBase<Km1GainComputation, Km1Att
     return isolated_block_gain;
   }
 
-  HyperedgeWeight gain(const Gain to_score,
-                       const Gain isolated_block_gain) {
+  CombinedGains gain(const CombinedGains to_score,
+                     const CombinedGains isolated_block_gain) {
     return isolated_block_gain - to_score;
   }
 

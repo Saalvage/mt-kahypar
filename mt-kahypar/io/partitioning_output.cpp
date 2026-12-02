@@ -430,19 +430,22 @@ namespace mt_kahypar::io {
         metrics::approximationFactorForProcessMapping(hypergraph, context));
     }
     if ( context.partition.objective != Objective::cut ) {
-      printKeyValue(Objective::cut, metrics::quality(hypergraph, Objective::cut));
+      printKeyValue(Objective::cut, metrics::base_quality(hypergraph, Objective::cut));
     }
     if ( context.partition.objective != Objective::bottleneck ) {
-      printKeyValue(Objective::bottleneck, metrics::quality(hypergraph, Objective::bottleneck));
+      printKeyValue(Objective::bottleneck, metrics::base_quality(hypergraph, Objective::bottleneck));
     }
     if ( context.partition.objective != Objective::l2 ) {
-      printKeyValue(Objective::l2, metrics::quality(hypergraph, Objective::l2));
+      printKeyValue(Objective::l2, metrics::base_quality(hypergraph, Objective::l2));
+    }
+    if ( context.partition.objective != Objective::combined ) {
+      printKeyValue(Objective::combined, metrics::quality(hypergraph, Objective::combined));
     }
     if ( context.partition.objective != Objective::km1 && !PartitionedHypergraph::is_graph ) {
-      printKeyValue(Objective::km1, metrics::quality(hypergraph, Objective::km1));
+      printKeyValue(Objective::km1, metrics::base_quality(hypergraph, Objective::km1));
     }
     if ( context.partition.objective != Objective::soed && !PartitionedHypergraph::is_graph ) {
-      printKeyValue(Objective::soed, metrics::quality(hypergraph, Objective::soed));
+      printKeyValue(Objective::soed, metrics::base_quality(hypergraph, Objective::soed));
     }
     BalanceMetrics imbalance = metrics::imbalance(hypergraph, context);
     printKeyValue("Imbalance", imbalance.imbalance_value);

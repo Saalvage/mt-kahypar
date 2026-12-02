@@ -99,11 +99,11 @@ class MultiTryKWayFM final : public IRefiner {
     return LocalizedFMSearch(context, initial_num_nodes, sharedData, gain_cache);
   }
 
-  static double improvementFraction(Gain gain, HyperedgeWeight old_km1) {
-    if (old_km1 == 0)
+  static double improvementFraction(CombinedGains gain, CombinedGains old_km1) {
+    if (old_km1 == CombinedGains{})
       return 0;
     else
-      return static_cast<double>(gain) / static_cast<double>(old_km1);
+      return gain.pack() / old_km1.pack();
   }
 
   void resizeDataStructuresForCurrentK();

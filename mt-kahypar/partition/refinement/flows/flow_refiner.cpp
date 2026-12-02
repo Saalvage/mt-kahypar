@@ -85,7 +85,7 @@ MoveSequence FlowRefiner<GraphAndGainTypes>::refineImpl(mt_kahypar_partitioned_h
             }
 
             if ( from != to ) {
-              sequence.moves.push_back(Move { from, to, hn, kInvalidGain });
+              sequence.moves.push_back(Move { from, to, hn, invalidCombinedGain });
             }
           }
         }

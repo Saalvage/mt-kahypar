@@ -112,10 +112,10 @@ class UncoarsenerBase {
     ss << "initial_" << _context.partition.objective;
     stats.add_stat(ss.str(), metrics::quality(phg, _context));
     if ( _context.partition.objective != Objective::cut ) {
-      stats.add_stat("initial_cut", metrics::quality(phg, Objective::cut));
+      stats.add_stat("initial_cut", metrics::base_quality(phg, Objective::cut));
     }
     if ( _context.partition.objective != Objective::km1 ) {
-      stats.add_stat("initial_km1", metrics::quality(phg, Objective::km1));
+      stats.add_stat("initial_km1", metrics::base_quality(phg, Objective::km1));
     }
     stats.add_stat("initial_imbalance", m.imbalance.imbalance_value);
     return m;
@@ -144,7 +144,7 @@ class UncoarsenerBase {
     const bool logging = _context.partition.enable_logging
       && _context.partition.verbose_logging
       && _context.type == ContextType::main;
-    const HyperedgeWeight quality_before = _current_metrics.quality;
+    const CombinedGains quality_before = _current_metrics.quality;
     if (logging) {
       LOG << RED << "Partition is imbalanced (Current Imbalance:"
       << metrics::imbalance(*_uncoarseningData.partitioned_hg, _context).imbalance_value << ")" << END;
@@ -165,14 +165,14 @@ class UncoarsenerBase {
       _rebalancer->refine(phg, {}, _current_metrics, 0.0);
       _timer.stop_timer("rebalance");
 
-      const HyperedgeWeight quality_after = _current_metrics.quality;
+      const CombinedGains quality_after = _current_metrics.quality;
       if (logging) {
-        const HyperedgeWeight quality_delta = quality_after - quality_before;
-        if (quality_delta > 0) {
+        const CombinedGains quality_delta = quality_after - quality_before;
+        if (quality_delta > CombinedGains{}) {
           LOG << RED << "Rebalancer decreased solution quality by" << quality_delta
           << "(Current Imbalance:" << metrics::imbalance(*_uncoarseningData.partitioned_hg, _context).imbalance_value << ")" << END;
         } else {
-          LOG << GREEN << "Rebalancer improves solution quality by" << abs(quality_delta)
+          LOG << GREEN << "Rebalancer improves solution quality by" << quality_delta.abs()
           << "(Current Imbalance:" << metrics::imbalance(*_uncoarseningData.partitioned_hg, _context).imbalance_value << ")" << END;
         }
       }

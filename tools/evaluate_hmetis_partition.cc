@@ -113,8 +113,8 @@ int main(int argc, char* argv[]) {
             << " k=" << context.partition.k
             << " epsilon=" << context.partition.epsilon
             << " imbalance=" << metrics::imbalance(phg, context).imbalance_value
-            << " cut=" << metrics::quality(phg, Objective::cut)
-            << " km1=" << metrics::quality(phg, Objective::km1) << std::endl;
+            << " cut=" << metrics::base_quality(phg, Objective::cut)
+            << " km1=" << metrics::base_quality(phg, Objective::km1) << std::endl;
 
   utils::delete_hypergraph(hypergraph);
 

@@ -50,8 +50,17 @@ struct BalanceMetrics {
 
 std::ostream& operator<< (std::ostream& os, const BalanceMetrics& imbalance);
 
-struct Metrics {
+struct BaseMetrics {
   HyperedgeWeight quality;
+  BalanceMetrics imbalance;
+
+  bool isBetter(const BaseMetrics& other) const;
+
+  bool isEqual(const BaseMetrics& other) const;
+};
+
+struct Metrics {
+  CombinedGains quality;
   BalanceMetrics imbalance;
 
   bool isBetter(const Metrics& other) const;
@@ -63,13 +72,22 @@ namespace metrics {
 
 // ! Computes for the given partitioned hypergraph the corresponding objective function
 template<typename PartitionedHypergraph>
-HyperedgeWeight quality(const PartitionedHypergraph& hg,
+CombinedGains quality(const PartitionedHypergraph& hg,
                         const Context& context,
                         const bool parallel = true);
 template<typename PartitionedHypergraph>
-HyperedgeWeight quality(const PartitionedHypergraph& hg,
+CombinedGains quality(const PartitionedHypergraph& hg,
                         const Objective objective,
                         const bool parallel = true);
+
+template<typename PartitionedHypergraph>
+HyperedgeWeight base_quality(const PartitionedHypergraph& hg,
+                        const Context& context,
+                        const bool parallel = true);
+template<typename PartitionedHypergraph>
+HyperedgeWeight base_quality(const PartitionedHypergraph& hg,
+                          const Objective objective,
+                          const bool parallel = true);
 
 // ! Computes for a hyperedge the contribution to the corresponding objective function
 template<typename PartitionedHypergraph>

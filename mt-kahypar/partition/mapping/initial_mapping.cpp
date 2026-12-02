@@ -119,7 +119,7 @@ std::pair<ds::StaticHypergraph, StaticPartitionedHypergraph> convert_to_static_h
     converted_hg.addFixedVertexSupport(std::move(fixed_vertices_copy));
   }
 
-  ASSERT(metrics::quality(phg, Objective::cut) == metrics::quality(converted_phg, Objective::cut));
+  ASSERT(metrics::base_quality(phg, Objective::cut) == metrics::base_quality(converted_phg, Objective::cut));
   return std::make_pair<Hypergraph, TargetPartitionedHypergraph>(
     std::move(converted_hg), std::move(converted_phg));
 }
@@ -212,15 +212,15 @@ void map_to_target_graph(PartitionedHypergraph& communication_hg,
   contracted_phg.setTargetGraph(&target_graph);
   timer.stop_timer("contract_partition");
 
-  const HyperedgeWeight objective_before = metrics::quality(contracted_phg, Objective::steiner_tree);
-  ASSERT(metrics::quality(communication_hg, Objective::steiner_tree) == objective_before);
+  const HyperedgeWeight objective_before = metrics::base_quality(contracted_phg, Objective::steiner_tree);
+  ASSERT(metrics::base_quality(communication_hg, Objective::steiner_tree) == objective_before);
 
   // Solve one-to-one mapping problem
   if ( context.mapping.strategy == OneToOneMappingStrategy::greedy_mapping ) {
     GreedyMapping<PartitionedHypergraph>::mapToTargetGraph(contracted_phg, target_graph, context);
   }
 
-  const HyperedgeWeight objective_after = metrics::quality(contracted_phg, Objective::steiner_tree);
+  const HyperedgeWeight objective_after = metrics::base_quality(contracted_phg, Objective::steiner_tree);
   if ( objective_after < objective_before ) {
     if ( context.partition.enable_logging && context.partition.verbose_logging ) {
       LOG << GREEN << "Initial one-to-one mapping algorithm has improved objective by"

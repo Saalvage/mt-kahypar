@@ -128,8 +128,8 @@ namespace mt_kahypar {
     StopRule stopRule(phg.initialNumNodes());
     Move move;
 
-    Gain estimatedImprovement = 0;
-    Gain bestImprovement = 0;
+    CombinedGains estimatedImprovement = {};
+    CombinedGains bestImprovement = {};
 
     HypernodeWeight heaviestPartWeight = 0;
     HypernodeWeight fromWeight = 0, toWeight = 0;

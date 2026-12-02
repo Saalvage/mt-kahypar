@@ -80,6 +80,25 @@ bool Metrics::isEqual(const Metrics& other) const {
   return quality == other.quality && imbalance.isEqual(other.imbalance);
 }
 
+bool BaseMetrics::isBetter(const BaseMetrics& other) const {
+  if (numViolations(imbalance) < numViolations(other.imbalance)) {
+    return true;
+  } else if (numViolations(imbalance) == numViolations(other.imbalance)) {
+    bool improvesBalanceViolation = other.imbalance.violates_balance && imbalance.isBetter(other.imbalance);
+    bool worsensBalanceViolation = imbalance.violates_balance && other.imbalance.isBetter(imbalance);
+    return improvesBalanceViolation
+           || (!worsensBalanceViolation && quality < other.quality)
+           || (!worsensBalanceViolation && quality == other.quality
+                && imbalance.imbalance_value < other.imbalance.imbalance_value);
+  } else {
+    return false;
+  }
+}
+
+bool BaseMetrics::isEqual(const BaseMetrics& other) const {
+  return quality == other.quality && imbalance.isEqual(other.imbalance);
+}
+
 std::ostream& operator<< (std::ostream& os, const BalanceMetrics& imbalance) {
   return os << "[imb: " << imbalance.imbalance_value  << "; " << (imbalance.isValidPartition() ? "valid" : "invalid") << "]";
 }
@@ -122,6 +141,11 @@ struct ObjectiveFunction<PartitionedHypergraph, Objective::bottleneck> {
 
 template<typename PartitionedHypergraph>
 struct ObjectiveFunction<PartitionedHypergraph, Objective::l2> {
+    static_assert(false);
+};
+
+template<typename PartitionedHypergraph>
+struct ObjectiveFunction<PartitionedHypergraph, Objective::combined> {
     static_assert(false);
 };
 
@@ -195,6 +219,11 @@ HyperedgeWeight compute_objective_parallel_l2(const PartitionedHypergraph& phg) 
   });
 }
 
+template<typename PartitionedHypergraph>
+CombinedGains compute_objective_parallel_combined(const PartitionedHypergraph& phg) {
+  return {compute_objective_parallel_bottleneck(phg), compute_objective_parallel_l2(phg)};
+}
+
 template<Objective objective, typename PartitionedHypergraph>
 HyperedgeWeight compute_objective_sequentially(const PartitionedHypergraph& phg) {
   ObjectiveFunction<PartitionedHypergraph, objective> func;
@@ -214,16 +243,54 @@ HyperedgeWeight contribution(const PartitionedHypergraph& phg, const HyperedgeID
 }
 
 template<typename PartitionedHypergraph>
-HyperedgeWeight quality(const PartitionedHypergraph& hg,
+CombinedGains quality(const PartitionedHypergraph& hg,
                         const Context& context,
                         const bool parallel) {
   return quality(hg, context.partition.objective, parallel);
 }
 
 template<typename PartitionedHypergraph>
-HyperedgeWeight quality(const PartitionedHypergraph& hg,
+CombinedGains quality(const PartitionedHypergraph& hg,
                         const Objective objective,
                         const bool parallel) {
+  auto as_combined = [](const HyperedgeWeight value) {
+    return CombinedGains{value, 0};
+  };
+  switch (objective) {
+    case Objective::cut:
+      return as_combined(parallel ? compute_objective_parallel<Objective::cut>(hg) :
+                         compute_objective_sequentially<Objective::cut>(hg));
+    case Objective::km1:
+      return as_combined(parallel ? compute_objective_parallel<Objective::km1>(hg) :
+                         compute_objective_sequentially<Objective::km1>(hg));
+    case Objective::soed:
+      return as_combined(parallel ? compute_objective_parallel<Objective::soed>(hg) :
+                         compute_objective_sequentially<Objective::soed>(hg));
+    case Objective::bottleneck:
+      return as_combined(compute_objective_parallel_bottleneck(hg));
+    case Objective::l2:
+      return as_combined(compute_objective_parallel_l2(hg));
+    case Objective::combined:
+      return compute_objective_parallel_combined(hg);
+    case Objective::steiner_tree:
+      return as_combined(parallel ? compute_objective_parallel<Objective::steiner_tree>(hg) :
+                         compute_objective_sequentially<Objective::steiner_tree>(hg));
+    default: throw InvalidParameterException("Unknown Objective");
+  }
+  return {};
+}
+
+template<typename PartitionedHypergraph>
+HyperedgeWeight base_quality(const PartitionedHypergraph& hg,
+                        const Context& context,
+                        const bool parallel) {
+  return base_quality(hg, context.partition.objective, parallel);
+}
+
+template<typename PartitionedHypergraph>
+HyperedgeWeight base_quality(const PartitionedHypergraph& hg,
+                          const Objective objective,
+                          const bool parallel) {
   switch (objective) {
     case Objective::cut:
       return parallel ? compute_objective_parallel<Objective::cut>(hg) :
@@ -243,7 +310,7 @@ HyperedgeWeight quality(const PartitionedHypergraph& hg,
         compute_objective_sequentially<Objective::steiner_tree>(hg);
     default: throw InvalidParameterException("Unknown Objective");
   }
-  return 0;
+  return {};
 }
 
 template<typename PartitionedHypergraph>
@@ -256,6 +323,7 @@ HyperedgeWeight contribution(const PartitionedHypergraph& hg,
     case Objective::soed: return contribution<Objective::soed>(hg, he);
     case Objective::bottleneck: return contribution<Objective::soed>(hg, he);
     case Objective::l2: return contribution<Objective::soed>(hg, he);
+    case Objective::combined: return contribution<Objective::soed>(hg, he);
     case Objective::steiner_tree: return contribution<Objective::steiner_tree>(hg, he);
     default: throw InvalidParameterException("Unknown Objective");
   }
@@ -349,8 +417,10 @@ double approximationFactorForProcessMapping(const PartitionedHypergraph& hypergr
 }
 
 namespace {
-#define OBJECTIVE_1(X) HyperedgeWeight quality(const X& hg, const Context& context, const bool parallel)
-#define OBJECTIVE_2(X) HyperedgeWeight quality(const X& hg, const Objective objective, const bool parallel)
+#define OBJECTIVE_1(X) CombinedGains quality(const X& hg, const Context& context, const bool parallel)
+#define OBJECTIVE_2(X) CombinedGains quality(const X& hg, const Objective objective, const bool parallel)
+#define BASE_OBJECTIVE_1(X) HyperedgeWeight base_quality(const X& hg, const Context& context, const bool parallel)
+#define BASE_OBJECTIVE_2(X) HyperedgeWeight base_quality(const X& hg, const Objective objective, const bool parallel)
 #define CONTRIBUTION(X) HyperedgeWeight contribution(const X& hg, const HyperedgeID he, const Objective objective)
 #define IS_VALID_PARTITION(X) bool isValidPartition(const X& phg, const Context& context)
 #define IMBALANCE_1(X) BalanceMetrics imbalance(const X& hypergraph, const Context& context)
@@ -366,6 +436,8 @@ namespace {
 
 INSTANTIATE_FUNC_WITH_PARTITIONED_HG(OBJECTIVE_1)
 INSTANTIATE_FUNC_WITH_PARTITIONED_HG(OBJECTIVE_2)
+INSTANTIATE_FUNC_WITH_PARTITIONED_HG(BASE_OBJECTIVE_1)
+INSTANTIATE_FUNC_WITH_PARTITIONED_HG(BASE_OBJECTIVE_2)
 INSTANTIATE_FUNC_WITH_PARTITIONED_HG(CONTRIBUTION)
 INSTANTIATE_FUNC_WITH_PARTITIONED_HG(IS_VALID_PARTITION)
 INSTANTIATE_FUNC_WITH_PARTITIONED_HG(IMBALANCE_1)

@@ -78,7 +78,7 @@ TEST_F(AKm1PolicyK2, ComputesCorrectMoveGainForVertex1) {
   Move move = gain->computeMaxGainMove(hypergraph, 0);
   ASSERT_EQ(1, move.from);
   ASSERT_EQ(0, move.to);
-  ASSERT_EQ(-2, move.gain);
+  ASSERT_EQ((CombinedGains{-2.f, 0.f}), move.gain);
 }
 
 TEST_F(AKm1PolicyK2, ComputesCorrectObjectiveDelta1) {
@@ -87,7 +87,7 @@ TEST_F(AKm1PolicyK2, ComputesCorrectObjectiveDelta1) {
     [&](const SynchronizedEdgeUpdate& sync_update) {
       gain->computeDeltaForHyperedge(sync_update);
     }));
-  ASSERT_EQ(-2, gain->delta());
+  ASSERT_EQ((CombinedGains{-2.f, 0.f}), gain->delta());
 }
 
 TEST_F(AKm1PolicyK2, ComputesCorrectMoveGainForVertex2) {
@@ -95,7 +95,7 @@ TEST_F(AKm1PolicyK2, ComputesCorrectMoveGainForVertex2) {
   Move move = gain->computeMaxGainMove(hypergraph, 3);
   ASSERT_EQ(1, move.from);
   ASSERT_EQ(0, move.to);
-  ASSERT_EQ(-1, move.gain);
+  ASSERT_EQ((CombinedGains{-1.f, 0.f}), move.gain);
 }
 
 TEST_F(AKm1PolicyK2, ComputesCorrectObjectiveDelta2) {
@@ -104,7 +104,7 @@ TEST_F(AKm1PolicyK2, ComputesCorrectObjectiveDelta2) {
     [&](const SynchronizedEdgeUpdate& sync_update) {
       gain->computeDeltaForHyperedge(sync_update);
     }));
-  ASSERT_EQ(-1, gain->delta());
+  ASSERT_EQ((CombinedGains{-1.f, 0.f}), gain->delta());
 }
 
 TEST_F(AKm1PolicyK2, ComputesCorrectMoveGainForVertex3) {
@@ -112,7 +112,7 @@ TEST_F(AKm1PolicyK2, ComputesCorrectMoveGainForVertex3) {
   Move move = gain->computeMaxGainMove(hypergraph, 4);
   ASSERT_EQ(0, move.from);
   ASSERT_EQ(0, move.to);
-  ASSERT_EQ(0, move.gain);
+  ASSERT_EQ((CombinedGains{0.f, 0.f}), move.gain);
 }
 
 using ACutPolicyK2 = AGainPolicy<CutGainComputation, 2>;
@@ -122,7 +122,7 @@ TEST_F(ACutPolicyK2, ComputesCorrectMoveGainForVertex1) {
   Move move = gain->computeMaxGainMove(hypergraph, 0);
   ASSERT_EQ(1, move.from);
   ASSERT_EQ(0, move.to);
-  ASSERT_EQ(-2, move.gain);
+  ASSERT_EQ((CombinedGains{-2.f, 0.f}), move.gain);
 }
 
 TEST_F(ACutPolicyK2, ComputesCorrectObjectiveDelta1) {
@@ -131,7 +131,7 @@ TEST_F(ACutPolicyK2, ComputesCorrectObjectiveDelta1) {
     [&](const SynchronizedEdgeUpdate& sync_update) {
       gain->computeDeltaForHyperedge(sync_update);
     }));
-  ASSERT_EQ(-2, gain->delta());
+  ASSERT_EQ((CombinedGains{-2.f, 0.f}), gain->delta());
 }
 
 TEST_F(ACutPolicyK2, ComputesCorrectMoveGainForVertex2) {
@@ -139,7 +139,7 @@ TEST_F(ACutPolicyK2, ComputesCorrectMoveGainForVertex2) {
   Move move = gain->computeMaxGainMove(hypergraph, 3);
   ASSERT_EQ(1, move.from);
   ASSERT_EQ(0, move.to);
-  ASSERT_EQ(-1, move.gain);
+  ASSERT_EQ((CombinedGains{-1.f, 0.f}), move.gain);
 }
 
 TEST_F(ACutPolicyK2, ComputesCorrectObjectiveDelta2) {
@@ -148,7 +148,7 @@ TEST_F(ACutPolicyK2, ComputesCorrectObjectiveDelta2) {
     [&](const SynchronizedEdgeUpdate& sync_update) {
       gain->computeDeltaForHyperedge(sync_update);
     }));
-  ASSERT_EQ(-1, gain->delta());
+  ASSERT_EQ((CombinedGains{-1.f, 0.f}), gain->delta());
 }
 
 TEST_F(ACutPolicyK2, ComputesCorrectMoveGainForVertex3) {
@@ -156,7 +156,7 @@ TEST_F(ACutPolicyK2, ComputesCorrectMoveGainForVertex3) {
   Move move = gain->computeMaxGainMove(hypergraph, 4);
   ASSERT_EQ(0, move.from);
   ASSERT_EQ(0, move.to);
-  ASSERT_EQ(0, move.gain);
+  ASSERT_EQ((CombinedGains{0.f, 0.f}), move.gain);
 }
 
 using AKm1PolicyK4 = AGainPolicy<Km1GainComputation, 4>;
@@ -166,7 +166,7 @@ TEST_F(AKm1PolicyK4, ComputesCorrectMoveGainForVertex1) {
   Move move = gain->computeMaxGainMove(hypergraph, 0);
   ASSERT_EQ(0, move.from);
   ASSERT_EQ(2, move.to);
-  ASSERT_EQ(-1, move.gain);
+  ASSERT_EQ((CombinedGains{-1.f, 0.f}), move.gain);
 }
 
 TEST_F(AKm1PolicyK4, ComputesCorrectObjectiveDelta1) {
@@ -175,7 +175,7 @@ TEST_F(AKm1PolicyK4, ComputesCorrectObjectiveDelta1) {
     [&](const SynchronizedEdgeUpdate& sync_update) {
       gain->computeDeltaForHyperedge(sync_update);
     }));
-  ASSERT_EQ(-1, gain->delta());
+  ASSERT_EQ((CombinedGains{-1.f, 0.f}), gain->delta());
 }
 
 TEST_F(AKm1PolicyK4, ComputesCorrectMoveGainForVertex2) {
@@ -184,7 +184,7 @@ TEST_F(AKm1PolicyK4, ComputesCorrectMoveGainForVertex2) {
   ASSERT_EQ(3, move.from);
   // both moves are valid and thus decided by coin flip
   ASSERT_TRUE(move.to == 0 || move.to == 2);
-  ASSERT_EQ(-1, move.gain);
+  ASSERT_EQ((CombinedGains{-1.f, 0.f}), move.gain);
 }
 
 TEST_F(AKm1PolicyK4, ComputesCorrectObjectiveDelta2) {
@@ -193,7 +193,7 @@ TEST_F(AKm1PolicyK4, ComputesCorrectObjectiveDelta2) {
     [&](const SynchronizedEdgeUpdate& sync_update) {
       gain->computeDeltaForHyperedge(sync_update);
     }));
-  ASSERT_EQ(-1, gain->delta());
+  ASSERT_EQ((CombinedGains{-1.f, 0.f}), gain->delta());
 }
 
 TEST_F(AKm1PolicyK4, ComputesCorrectMoveGainForVertex3) {
@@ -201,7 +201,7 @@ TEST_F(AKm1PolicyK4, ComputesCorrectMoveGainForVertex3) {
   Move move = gain->computeMaxGainMove(hypergraph, 3);
   ASSERT_EQ(2, move.from);
   ASSERT_EQ(2, move.to);
-  ASSERT_EQ(0, move.gain);
+  ASSERT_EQ((CombinedGains{0.f, 0.f}), move.gain);
 }
 
 using ACutPolicyK4 = AGainPolicy<CutGainComputation, 4>;
@@ -211,7 +211,7 @@ TEST_F(ACutPolicyK4, ComputesCorrectMoveGainForVertex1) {
   Move move = gain->computeMaxGainMove(hypergraph, 0);
   ASSERT_EQ(0, move.from);
   ASSERT_EQ(2, move.to);
-  ASSERT_EQ(-1, move.gain);
+  ASSERT_EQ((CombinedGains{-1.f, 0.f}), move.gain);
 }
 
 TEST_F(ACutPolicyK4, ComputesCorrectObjectiveDelta1) {
@@ -220,7 +220,7 @@ TEST_F(ACutPolicyK4, ComputesCorrectObjectiveDelta1) {
     [&](const SynchronizedEdgeUpdate& sync_update) {
       gain->computeDeltaForHyperedge(sync_update);
     }));
-  ASSERT_EQ(-1, gain->delta());
+  ASSERT_EQ((CombinedGains{-1.f, 0.f}), gain->delta());
 }
 
 TEST_F(ACutPolicyK4, ComputesCorrectMoveGainForVertex2) {
@@ -228,7 +228,7 @@ TEST_F(ACutPolicyK4, ComputesCorrectMoveGainForVertex2) {
   Move move = gain->computeMaxGainMove(hypergraph, 6);
   ASSERT_EQ(3, move.from);
   ASSERT_EQ(2, move.to);
-  ASSERT_EQ(-1, move.gain);
+  ASSERT_EQ((CombinedGains{-1.f, 0.f}), move.gain);
 }
 
 TEST_F(ACutPolicyK4, ComputesCorrectObjectiveDelta2) {
@@ -237,7 +237,7 @@ TEST_F(ACutPolicyK4, ComputesCorrectObjectiveDelta2) {
     [&](const SynchronizedEdgeUpdate& sync_update) {
       gain->computeDeltaForHyperedge(sync_update);
     }));
-  ASSERT_EQ(-1, gain->delta());
+  ASSERT_EQ((CombinedGains{-1.f, 0.f}), gain->delta());
 }
 
 TEST_F(ACutPolicyK4, ComputesCorrectMoveGainForVertex3) {
@@ -245,6 +245,6 @@ TEST_F(ACutPolicyK4, ComputesCorrectMoveGainForVertex3) {
   Move move = gain->computeMaxGainMove(hypergraph, 3);
   ASSERT_EQ(2, move.from);
   ASSERT_EQ(2, move.to);
-  ASSERT_EQ(0, move.gain);
+  ASSERT_EQ((CombinedGains{0.f, 0.f}), move.gain);
 }
 }  // namespace mt_kahypar

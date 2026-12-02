@@ -32,6 +32,7 @@
 #include <algorithm>
 
 #include "mt-kahypar/macros.h"
+#include "mt-kahypar/datastructures/hypergraph_common.h"
 
 namespace mt_kahypar {
 namespace utils {
@@ -89,6 +90,14 @@ class Stats {
       _value_4(0.0),
       _value_5(value) { }
 
+    explicit Stat(const CombinedGains value) :
+      _type(Type::DOUBLE),
+      _value_1(false),
+      _value_2(0),
+      _value_3(0),
+      _value_4(0.0),
+      _value_5(value.pack()) { }
+
     template <typename T>
     void update(const T ) { }
 
@@ -110,6 +119,10 @@ class Stats {
 
     void update(const double delta) {
       _value_5 += delta;
+    }
+
+    void update(const CombinedGains delta) {
+      _value_5 += delta.pack();
     }
 
     friend std::ostream & operator<< (std::ostream& str, const Stat& stat);

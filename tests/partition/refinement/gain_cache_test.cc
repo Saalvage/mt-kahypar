@@ -39,6 +39,7 @@
 #include "mt-kahypar/partition/refinement/gains/gain_cache_ptr.h"
 #include "mt-kahypar/partition/refinement/gains/gain_definitions.h"
 #include "mt-kahypar/utils/randomize.h"
+#include "mt-kahypar/utils/approx_equal.h"
 
 using ::testing::Test;
 
@@ -62,6 +63,9 @@ class AGainCache : public Test {
   using DeltaPartitionedHypergraph =
     typename PartitionedHypergraph::template DeltaPartition<DeltaGainCache::requires_connectivity_set>;
   using AttributedGains = typename GainTypes::AttributedGains;
+ public:
+  using GainValue = std::conditional_t<GainCache::TYPE == GainPolicy::combined,
+                                       CombinedGains, Gain>;
 
  public:
   static constexpr bool debug = false;
@@ -335,13 +339,15 @@ class AGainCache : public Test {
   void verifyGainCacheEntries() {
     partitioned_hg.doParallelForAllNodes([&](const HypernodeID& hn) {
       const PartitionID from = partitioned_hg.partID(hn);
-      ASSERT_EQ(gain_cache.penaltyTerm(hn, partitioned_hg.partID(hn)),
-        gain_cache.recomputePenaltyTerm(partitioned_hg, hn)) << V(hn);
+      const GainValue penalty = gain_cache.penaltyTerm(hn, partitioned_hg.partID(hn));
+      const GainValue recomputed_penalty = gain_cache.recomputePenaltyTerm(partitioned_hg, hn);
+      EXPECT_TRUE((ApproxEqual{penalty, recomputed_penalty})) << V(hn);
       for ( const PartitionID to : gain_cache.adjacentBlocks(hn) ) {
         if ( from != to ) {
-          EXPECT_EQ(gain_cache.benefitTerm(hn, to),
-            gain_cache.recomputeBenefitTerm(partitioned_hg, hn, to))
-              << V(hn) << " " << V(from) << " " << V(to);
+          const GainValue benefit = gain_cache.benefitTerm(hn, to);
+          const GainValue recomputed_benefit = gain_cache.recomputeBenefitTerm(partitioned_hg, hn, to);
+          EXPECT_TRUE((ApproxEqual{benefit, recomputed_benefit}))
+            << V(hn) << " " << V(from) << " " << V(to);
         }
       }
     });
@@ -352,13 +358,15 @@ class AGainCache : public Test {
     for ( const HypernodeID& hn : delta_phg->nodes() ) {
       if ( !was_moved[hn] ) {
         const PartitionID from = delta_phg->partID(hn);
-        EXPECT_EQ(delta_gain_cache->penaltyTerm(hn, delta_phg->partID(hn)),
-          gain_cache.recomputePenaltyTerm(*delta_phg, hn)) << V(hn);
+        const GainValue penalty = delta_gain_cache->penaltyTerm(hn, delta_phg->partID(hn));
+        const GainValue recomputed_penalty = gain_cache.recomputePenaltyTerm(*delta_phg, hn);
+        EXPECT_TRUE((ApproxEqual{penalty, recomputed_penalty})) << V(hn);
         for ( const PartitionID to : delta_gain_cache->adjacentBlocks(hn) ) {
           if ( from != to ) {
-            EXPECT_EQ(delta_gain_cache->benefitTerm(hn, to),
-              gain_cache.recomputeBenefitTerm(*delta_phg, hn, to))
-                << V(hn) << " " << V(from) << " " << V(to);
+            const GainValue benefit = delta_gain_cache->benefitTerm(hn, to);
+            const GainValue recomputed_benefit = gain_cache.recomputeBenefitTerm(*delta_phg, hn, to);
+            EXPECT_TRUE((ApproxEqual{benefit, recomputed_benefit}))
+              << V(hn) << " " << V(from) << " " << V(to);
           }
         }
       }
@@ -366,8 +374,13 @@ class AGainCache : public Test {
     verifyAdjacentBlocksOfDeltaGainCache();
   }
 
-  Gain attributedGain(const SynchronizedEdgeUpdate& sync_update) {
-    return -AttributedGains::gain(sync_update);
+  GainValue attributedGain(const SynchronizedEdgeUpdate& sync_update) {
+    const auto gain = AttributedGains::gain(sync_update);
+    if constexpr ( GainCache::TYPE == GainPolicy::combined ) {
+      return GainValue{-gain.high, -gain.low};
+    } else {
+      return GainValue{-gain};
+    }
   }
 
   bool supportsAdjacentBlocks() const {
@@ -440,20 +453,21 @@ class AGainCache : public Test {
 
 typedef ::testing::Types<TestConfig<StaticHypergraphTypeTraits, Km1GainTypes>,
                          TestConfig<StaticHypergraphTypeTraits, CutGainTypes>,
-                         TestConfig<StaticHypergraphTypeTraits, L2GainTypes>,
-                         TestConfig<StaticHypergraphTypeTraits, BottleneckGainTypes>
+                         TestConfig<StaticHypergraphTypeTraits, CombinedGainTypes>
                          ENABLE_SOED(COMMA TestConfig<StaticHypergraphTypeTraits COMMA SoedGainTypes>)
                          ENABLE_STEINER_TREE(COMMA TestConfig<StaticHypergraphTypeTraits COMMA SteinerTreeGainTypes>)
                          ENABLE_GRAPHS(COMMA TestConfig<StaticGraphTypeTraits COMMA CutGainForGraphsTypes>)
                          ENABLE_GRAPHS(ENABLE_STEINER_TREE(COMMA TestConfig<StaticGraphTypeTraits COMMA SteinerTreeForGraphsTypes>))
                          ENABLE_HIGHEST_QUALITY(COMMA TestConfig<DynamicHypergraphTypeTraits COMMA Km1GainTypes>)
                          ENABLE_HIGHEST_QUALITY(COMMA TestConfig<DynamicHypergraphTypeTraits COMMA CutGainTypes>)
+                         ENABLE_HIGHEST_QUALITY(COMMA TestConfig<DynamicHypergraphTypeTraits COMMA CombinedGainTypes>)
                          ENABLE_HIGHEST_QUALITY(ENABLE_SOED(COMMA TestConfig<DynamicHypergraphTypeTraits COMMA SoedGainTypes>))
                          ENABLE_HIGHEST_QUALITY(ENABLE_STEINER_TREE(COMMA TestConfig<DynamicHypergraphTypeTraits COMMA SteinerTreeGainTypes>))
                          ENABLE_HIGHEST_QUALITY_FOR_GRAPHS(COMMA TestConfig<DynamicGraphTypeTraits COMMA CutGainForGraphsTypes>)
                          ENABLE_HIGHEST_QUALITY_FOR_GRAPHS(ENABLE_STEINER_TREE(COMMA TestConfig<DynamicGraphTypeTraits COMMA SteinerTreeForGraphsTypes>))
                          ENABLE_LARGE_K(COMMA TestConfig<LargeKHypergraphTypeTraits COMMA Km1GainTypes>)
                          ENABLE_LARGE_K(COMMA TestConfig<LargeKHypergraphTypeTraits COMMA CutGainTypes>)
+                         ENABLE_LARGE_K(COMMA TestConfig<LargeKHypergraphTypeTraits COMMA CombinedGainTypes>)
                          ENABLE_LARGE_K(ENABLE_SOED(COMMA TestConfig<LargeKHypergraphTypeTraits COMMA SoedGainTypes>))
                          ENABLE_LARGE_K(ENABLE_STEINER_TREE(COMMA TestConfig<LargeKHypergraphTypeTraits COMMA SteinerTreeGainTypes>))> TestConfigs;
 
@@ -489,7 +503,8 @@ TYPED_TEST(AGainCache, ComparesGainsWithAttributedGains) {
   this->gain_cache.initializeGainCache(this->partitioned_hg);
 
   utils::Randomize& rand = utils::Randomize::instance();
-  Gain attributed_gain = 0;
+  using GainValue = std::conditional_t<decltype(this->gain_cache)::TYPE == GainPolicy::combined, CombinedGains, Gain>;
+  GainValue attributed_gain{};
   auto delta = [&](const SynchronizedEdgeUpdate& sync_update) {
     attributed_gain += this->attributedGain(sync_update);
   };
@@ -503,12 +518,13 @@ TYPED_TEST(AGainCache, ComparesGainsWithAttributedGains) {
     const PartitionID to = adjacent_blocks[rand.getRandomInt(0,
       static_cast<int>(adjacent_blocks.size()) - 1, THREAD_ID)];
     if ( from != to ) {
-      const Gain expected_gain = this->gain_cache.gain(hn, from, to);
+      const GainValue expected_gain = this->gain_cache.gain(hn, from, to);
       this->partitioned_hg.changeNodePart(this->gain_cache, hn, from, to,
         std::numeric_limits<HyperedgeWeight>::max(), []{}, delta);
-      ASSERT_EQ(expected_gain, attributed_gain);
+      EXPECT_TRUE((ApproxEqual{expected_gain, attributed_gain}))
+        << V(hn) << V(from) << V(to);
     }
-    attributed_gain = 0;
+    attributed_gain = GainValue{};
   }
 }
 

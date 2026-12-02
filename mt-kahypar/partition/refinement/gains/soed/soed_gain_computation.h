@@ -58,7 +58,7 @@ class SoedGainComputation : public GainComputationBase<SoedGainComputation, Soed
   void precomputeGains(const PartitionedHypergraph& phg,
                        const HypernodeID hn,
                        RatingMap& tmp_scores,
-                       Gain& isolated_block_gain,
+                       CombinedGains& isolated_block_gain,
                        const bool) {
     ASSERT(tmp_scores.size() == 0, "Rating map not empty");
     PartitionID from = phg.partID(hn);
@@ -78,7 +78,7 @@ class SoedGainComputation : public GainComputationBase<SoedGainComputation, Soed
         // a cut edge, we would increase the soed metric by 2 * w(e) where w(e)
         // is the weight of the hyperedge.
         if ( pin_count_in_from_part > 1 ) {
-          isolated_block_gain += (pin_count_in_from_part == edge_size ? 2 : 1) * he_weight;
+          isolated_block_gain += CombinedGains{static_cast<float>((pin_count_in_from_part == edge_size ? 2 : 1) * he_weight), 0.f};
         }
 
         // Substract edge weight from all incident blocks.
@@ -88,7 +88,7 @@ class SoedGainComputation : public GainComputationBase<SoedGainComputation, Soed
         // we will later add that edge weight to the gain (see internal_weight).
         for (const PartitionID& to : phg.connectivitySet(he)) {
           if (from != to) {
-            tmp_scores[to] += (phg.pinCountInPart(he, to) == edge_size - 1 ? 2 : 1) * he_weight;
+            tmp_scores[to] += CombinedGains{static_cast<float>((phg.pinCountInPart(he, to) == edge_size - 1 ? 2 : 1) * he_weight), 0.f};
           }
         }
       }
@@ -110,8 +110,8 @@ class SoedGainComputation : public GainComputationBase<SoedGainComputation, Soed
     return isolated_block_gain;
   }
 
-  HyperedgeWeight gain(const Gain to_score,
-                       const Gain isolated_block_gain) {
+  CombinedGains gain(const CombinedGains to_score,
+                     const CombinedGains isolated_block_gain) {
     return isolated_block_gain - to_score;
   }
 

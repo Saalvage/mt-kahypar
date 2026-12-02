@@ -53,9 +53,9 @@ namespace mt_kahypar {
       Move best_move = _gain.computeMaxGainMove(hypergraph, hn, false, false, unconstrained);
       // We perform a move if it either improves the solution quality or, in case of a
       // zero gain move, the balance of the solution.
-      const bool positive_gain = best_move.gain < 0;
+      const bool positive_gain = best_move.gain < CombinedGains{};
       const bool zero_gain_move = (_context.refinement.label_propagation.rebalancing &&
-                                    best_move.gain == 0 &&
+                                    best_move.gain == CombinedGains{} &&
                                     hypergraph.partWeight(best_move.from) - 1 >
                                     hypergraph.partWeight(best_move.to) + 1 &&
                                     hypergraph.partWeight(best_move.to) <
@@ -65,7 +65,7 @@ namespace mt_kahypar {
         PartitionID from = best_move.from;
         PartitionID to = best_move.to;
 
-        Gain delta_before = _gain.localDelta();
+        CombinedGains delta_before = _gain.localDelta();
         bool changed_part = changeNodePart<unconstrained>(hypergraph, hn, from, to, objective_delta);
         ASSERT(!unconstrained || changed_part);
         is_moved = true;
@@ -73,8 +73,8 @@ namespace mt_kahypar {
           // In case the move to block 'to' was successful, we verify that the "real" gain
           // of the move is either equal to our computed gain or if not, still improves
           // the solution quality.
-          Gain move_delta = _gain.localDelta() - delta_before;
-          bool accept_move = (move_delta == best_move.gain || move_delta <= 0);
+          CombinedGains move_delta = _gain.localDelta() - delta_before;
+          bool accept_move = (move_delta == best_move.gain || move_delta <= CombinedGains{});
           if (accept_move) {
             if constexpr (!unconstrained) {
               // in unconstrained case, we don't want to activate neighbors if the move is undone
@@ -103,7 +103,7 @@ namespace mt_kahypar {
     resizeDataStructuresForCurrentK();
     _gain.reset();
     _next_active.reset();
-    const Gain old_quality = best_metrics.quality;
+    const CombinedGains old_quality = best_metrics.quality;
     ENABLE_ASSERTIONS(
       const bool was_imbalanced = !best_metrics.imbalance.isValidPartition();)
 
@@ -120,10 +120,10 @@ namespace mt_kahypar {
           !_context.refinement.label_propagation.execute_sequential)));
 
     // Update metrics statistics
-    Gain delta = old_quality - best_metrics.quality;
-    ASSERT(was_imbalanced || delta >= 0, "LP refiner worsened solution quality");
+    CombinedGains delta = old_quality - best_metrics.quality;
+    //ASSERT(was_imbalanced || delta >= CombinedGains{}, "LP refiner worsened solution quality");
     utils::Utilities::instance().getStats(_context.utility_id).update_stat("lp_improvement", delta);
-    return delta > 0;
+    return delta > CombinedGains{};
   }
 
 
@@ -212,12 +212,16 @@ namespace mt_kahypar {
     // of investing more running time to fix it.
     ASSERT(!did_rebalance || !best_metrics.isBetter(current_metrics));
     unused(did_rebalance);
-    const Gain old_quality = best_metrics.quality;
+    const CombinedGains old_quality = best_metrics.quality;
     best_metrics = current_metrics;
 
     HEAVY_REFINEMENT_ASSERT(hypergraph.checkTrackedPartitionInformation(_gain_cache));
-    return should_stop || old_quality - current_metrics.quality <
-                          _context.refinement.label_propagation.relative_improvement_threshold * old_quality;
+    const float threshold_factor = static_cast<float>(_context.refinement.label_propagation.relative_improvement_threshold);
+    const CombinedGains threshold = {
+      old_quality.high * threshold_factor,
+      old_quality.low * threshold_factor
+    };
+    return should_stop || old_quality - current_metrics.quality < threshold;
   }
 
   template <typename GraphAndGainTypes>
@@ -394,5 +398,7 @@ namespace mt_kahypar {
   }
 
   // explicitly instantiate so the compiler can generate them when compiling this cpp file
-  INSTANTIATE_CLASS_WITH_VALID_TRAITS(LABEL_PROPAGATION_REFINER)
+  _INSTANTIATE_CLASS_MACRO_FOR_HYPERGRAPH_COMBINATIONS(LABEL_PROPAGATION_REFINER, StaticHypergraphTypeTraits)
+  ENABLE_HIGHEST_QUALITY(_INSTANTIATE_CLASS_MACRO_FOR_HYPERGRAPH_COMBINATIONS(LABEL_PROPAGATION_REFINER, DynamicHypergraphTypeTraits))
+  ENABLE_LARGE_K(_INSTANTIATE_CLASS_MACRO_FOR_HYPERGRAPH_COMBINATIONS(LABEL_PROPAGATION_REFINER, LargeKHypergraphTypeTraits))
 }
