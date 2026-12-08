@@ -20,7 +20,6 @@
 
 #pragma once
 
-#include <hwloc.h>
 #include <mutex>
 #include <thread>
 #include <vector>

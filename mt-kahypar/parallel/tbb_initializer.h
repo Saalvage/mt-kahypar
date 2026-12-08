@@ -20,7 +20,6 @@
  ******************************************************************************/
 #pragma once
 
-#include <hwloc.h>
 #include <mutex>
 #include <memory>
 #include <shared_mutex>
@@ -31,6 +30,7 @@
 #include "tbb/task_scheduler_init.h"
 
 #include "mt-kahypar/macros.h"
+#include "mt-kahypar/parallel/hwloc_topology.h"
 #include "mt-kahypar/parallel/thread_pinning_observer.h"
 
 namespace mt_kahypar {

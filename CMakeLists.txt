@@ -54,6 +54,11 @@ option(KAHYPAR_ENABLE_EXPERIMENTAL_FEATURES
 option(KAHYPAR_TRAVIS_BUILD
   "Indicate that this build is executed on Travis CI." OFF)
 
+option(KAHYPAR_DISABLE_HWLOC
+  "Build Mt-KaHyPar without the hwloc library (e.g. when hwloc is not available on the
+   target system). Hardware topology queries are then replaced by a single synthetic
+   NUMA node spanning all logical CPUs." OFF)
+
 option(KAHYPAR_DOWNLOAD_TBB
   "Download and build a compatible (classic) TBB library automatically. This codebase uses the
    deprecated task-scheduler API (tbb::task) which was removed in modern oneAPI TBB (>= 2021).
@@ -96,6 +101,10 @@ endif(KAHYPAR_ENABLE_EXPERIMENTAL_FEATURES)
 if(KAHYPAR_TRAVIS_BUILD)
   add_compile_definitions(KAHYPAR_TRAVIS_BUILD)
 endif(KAHYPAR_TRAVIS_BUILD)
+
+if(KAHYPAR_DISABLE_HWLOC)
+  add_compile_definitions(KAHYPAR_DISABLE_HWLOC)
+endif(KAHYPAR_DISABLE_HWLOC)
 
 if(KAHYPAR_USE_MINIMAL_BOOST)
   include(FetchContent)
@@ -293,23 +302,27 @@ ELSE ()
 ENDIF ()
 
 # find HWLOC
+if(NOT KAHYPAR_DISABLE_HWLOC)
+  FIND_PATH(HWLOCK_INCLUDE_DIR NAME hwloc.h
+    HINTS $ENV{HOME}/local/include /opt/local/include /usr/local/include /usr/include)
 
-FIND_PATH(HWLOCK_INCLUDE_DIR NAME hwloc.h
-  HINTS $ENV{HOME}/local/include /opt/local/include /usr/local/include /usr/include)
+  FIND_LIBRARY(HWLOCK_LIBRARY NAME hwloc
+    HINTS $ENV{HOME}/local/lib64 $ENV{HOME}/local/lib /usr/local/lib64 /usr/local/lib /opt/local/lib64 /opt/local/lib /usr/lib64 /usr/lib
+  )
 
-FIND_LIBRARY(HWLOCK_LIBRARY NAME hwloc
-  HINTS $ENV{HOME}/local/lib64 $ENV{HOME}/local/lib /usr/local/lib64 /usr/local/lib /opt/local/lib64 /opt/local/lib /usr/lib64 /usr/lib
-)
-
-IF (HWLOCK_INCLUDE_DIR AND HWLOCK_LIBRARY)
-    SET(HWLOCK_FOUND TRUE)
-    MESSAGE(STATUS "Found hwlock library: inc=${HWLOCK_INCLUDE_DIR}, lib=${HWLOCK_LIBRARY}")
-    include_directories(${HWLOCK_INCLUDE_DIR})
-    link_libraries(${HWLOCK_LIBRARY})
-ELSE ()
-    SET(HWLOCK_FOUND FALSE)
-    MESSAGE(STATUS "WARNING: hwlock library not found.")
-ENDIF ()
+  IF (HWLOCK_INCLUDE_DIR AND HWLOCK_LIBRARY)
+      SET(HWLOCK_FOUND TRUE)
+      MESSAGE(STATUS "Found hwlock library: inc=${HWLOCK_INCLUDE_DIR}, lib=${HWLOCK_LIBRARY}")
+      include_directories(${HWLOCK_INCLUDE_DIR})
+      link_libraries(${HWLOCK_LIBRARY})
+  ELSE ()
+      SET(HWLOCK_FOUND FALSE)
+      MESSAGE(STATUS "WARNING: hwlock library not found.")
+  ENDIF ()
+else()
+  SET(HWLOCK_FOUND FALSE)
+  MESSAGE(STATUS "KAHYPAR_DISABLE_HWLOC=On - building without the hwloc library (hwloc topology is stubbed).")
+endif()
 
 # TODO: Add git revision
 
