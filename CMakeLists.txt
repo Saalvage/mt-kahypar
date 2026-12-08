@@ -233,6 +233,39 @@ if(KAHYPAR_DOWNLOAD_TBB)
   set(TBB_LIBRARY_DIRS ${TBB_BUILD_DIR}/${TBB_BUILD_PREFIX}_release)
   set(TBB_INCLUDE_DIRS ${TBB_SOURCE_DIR}/include)
 
+  # Integrity check of the populated TBB source. FetchContent silently reuses an already
+  # populated source directory even if the declared GIT_TAG changed, and interrupted
+  # downloads/checkouts can leave a corrupted tree behind. Either case leads to very
+  # confusing compile errors inside the TBB headers (e.g. 'expected type-specifier before
+  # 'split'' in tbb_stddef.h), so verify up front that this really is classic TBB v2020.3.
+  if(NOT EXISTS "${TBB_INCLUDE_DIRS}/tbb/tbb_stddef.h")
+    message(FATAL_ERROR
+      "KAHYPAR_DOWNLOAD_TBB: ${TBB_INCLUDE_DIRS}/tbb/tbb_stddef.h is missing. The downloaded "
+      "oneTBB source in ${TBB_SOURCE_DIR} is incomplete or corrupted. Remove the directories "
+      "'_deps/onetbb-src', '_deps/onetbb-subbuild' and 'onetbb_build' in the build directory "
+      "and reconfigure to re-download TBB ${KAHYPAR_TBB_VERSION}.")
+  endif()
+  file(READ "${TBB_INCLUDE_DIRS}/tbb/tbb_stddef.h" _tbb_stddef_content)
+  # v2020.3 reports TBB_INTERFACE_VERSION 11103 and still provides the classic task API
+  # (tbb::task, declared together with tbb::split in tbb_stddef.h).
+  set(TBB_EXPECTED_INTERFACE_VERSION "11103")
+  set(_tbb_class_split_found FALSE)
+  if(_tbb_stddef_content MATCHES "class split")
+    set(_tbb_class_split_found TRUE)
+  endif()
+  string(REGEX MATCH "#define TBB_INTERFACE_VERSION ([0-9]+)" _tbb_iface_match "${_tbb_stddef_content}")
+  if(NOT CMAKE_MATCH_1 STREQUAL TBB_EXPECTED_INTERFACE_VERSION OR NOT _tbb_class_split_found)
+    message(FATAL_ERROR
+      "KAHYPAR_DOWNLOAD_TBB: The TBB sources in ${TBB_SOURCE_DIR} are not oneTBB "
+      "${KAHYPAR_TBB_VERSION} (found TBB_INTERFACE_VERSION='${CMAKE_MATCH_1}', expected "
+      "${TBB_EXPECTED_INTERFACE_VERSION}, classic task API present: ${_tbb_class_split_found}). "
+      "A stale or corrupted checkout causes obscure compile errors in the TBB headers. Remove the "
+      "directories '_deps/onetbb-src', '_deps/onetbb-subbuild' and 'onetbb_build' in the build "
+      "directory and reconfigure to re-download TBB ${KAHYPAR_TBB_VERSION}.")
+  endif()
+  unset(_tbb_stddef_content)
+  unset(_tbb_class_split_found)
+
   find_program(TBB_MAKE_PROGRAM make)
   if(NOT TBB_MAKE_PROGRAM)
     message(FATAL_ERROR "KAHYPAR_DOWNLOAD_TBB=On requires 'make' to build the downloaded TBB.")
@@ -245,13 +278,21 @@ if(KAHYPAR_DOWNLOAD_TBB)
   endif()
 
   # Build once and cache the result. Re-running cmake must not rebuild TBB from scratch.
+  # The TBB Makefiles build with 'g++' from PATH by default; pass the compiler selected by
+  # CMake explicitly so that TBB is built with the same toolchain as the rest of the project
+  # (clusters often have an outdated g++ in PATH). The 'compiler=gcc' flavor selects the
+  # GCC-compatible build rules, which also apply to Clang.
+  set(TBB_MAKE_ARGS compiler=gcc tbb tbbmalloc
+    tbb_build_dir=${TBB_BUILD_DIR} tbb_build_prefix=${TBB_BUILD_PREFIX})
+  if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    list(APPEND TBB_MAKE_ARGS CXX=${CMAKE_CXX_COMPILER})
+  endif()
+  list(APPEND TBB_MAKE_ARGS CXXFLAGS=-Wno-changes-meaning)
+
   if(NOT EXISTS "${TBB_LIBRARY_DIRS}/libtbb.so")
     message(STATUS "Building downloaded oneTBB ${KAHYPAR_TBB_VERSION} with the current toolchain")
     execute_process(
-      COMMAND ${TBB_MAKE_PROGRAM} -j${TBB_BUILD_JOBS}
-              compiler=gcc tbb tbbmalloc
-              tbb_build_dir=${TBB_BUILD_DIR} tbb_build_prefix=${TBB_BUILD_PREFIX}
-              CXXFLAGS=-Wno-changes-meaning
+      COMMAND ${TBB_MAKE_PROGRAM} -j${TBB_BUILD_JOBS} ${TBB_MAKE_ARGS}
       WORKING_DIRECTORY ${TBB_SOURCE_DIR}
       RESULT_VARIABLE TBB_BUILD_RESULT)
 
