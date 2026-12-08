@@ -103,6 +103,10 @@ int main(int argc, char* argv[]) {
     std::cout << mt_kahypar::io::csv::serialize(partitioned_hypergraph, context, elapsed_seconds) << std::endl;
   }
 
+  std::cout << "cut = " << mt_kahypar::metrics::hyperedgeCut(partitioned_hypergraph, true) << std::endl;
+  std::cout << "bottleneck = " << mt_kahypar::metrics::bottleneck(partitioned_hypergraph) << std::endl;
+  std::cout << "Partitioning Time = " << elapsed_seconds.count() << " s" << std::endl;
+
   if (context.partition.write_partition_file) {
     mt_kahypar::io::writePartitionFile(partitioned_hypergraph, context.partition.graph_partition_filename);
   }

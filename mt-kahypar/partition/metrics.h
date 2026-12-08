@@ -33,6 +33,8 @@ HyperedgeWeight km1(const PartitionedHypergraph& hypergraph, bool parallel = tru
 
 HyperedgeWeight soed(const PartitionedHypergraph& hypergraph, bool parallel = true);
 
+HyperedgeWeight bottleneck(const PartitionedHypergraph& hypergraph);
+
 bool isBalanced(const PartitionedHypergraph& phg, const Context& context);
 
 HyperedgeWeight objective(

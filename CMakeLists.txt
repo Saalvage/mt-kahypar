@@ -56,6 +56,12 @@ option(KAHYPAR_ENABLE_EXPERIMENTAL_FEATURES
 option(KAHYPAR_TRAVIS_BUILD
   "Indicate that this build is executed on Travis CI." OFF)
 
+option(KAHYPAR_ENABLE_SANITIZERS
+  "Compile debug binaries with address/leak sanitizer (-fsanitize=address) and
+   undefined behavior sanitizer (-fsanitize=undefined). Disabling this removes
+   both sanitizers (and the leak sanitizer, which is part of -fsanitize=address
+   on Linux) and also speeds up debug builds considerably." ON)
+
 option(KAHYPAR_DISABLE_HWLOC
   "Build Mt-KaHyPar without the hwloc library (e.g. when hwloc is not available on the
    target system). Hardware topology queries are then replaced by a single synthetic
@@ -511,12 +517,15 @@ if(NOT MSVC)
 
 
   set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -g3")
-  set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -fsanitize=undefined -fno-omit-frame-pointer")
+  if(KAHYPAR_ENABLE_SANITIZERS)
+    set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -fsanitize=undefined -fno-omit-frame-pointer")
+    set(CMAKE_LINKER_FLAGS_DEBUG "${CMAKE_LINKER_FLAGS_DEBUG} -fno-omit-frame-pointer")
+  endif()
   set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -O3 -mtune=native -march=native")
   set(CMAKE_LINKER_FLAGS_DEBUG "${CMAKE_LINKER_FLAGS_DEBUG} -fno-omit-frame-pointer")
   set(CMAKE_CXX_FLAGS_RELWITHDEBINFO "-O3 -mtune=native -march=native -g3 ")
 
-  if(NOT KAHYPAR_CI_BUILD)
+  if(KAHYPAR_ENABLE_SANITIZERS AND NOT KAHYPAR_CI_BUILD)
     set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -fsanitize=address")
     set(CMAKE_LINKER_FLAGS_DEBUG "${CMAKE_LINKER_FLAGS_DEBUG} -fsanitize=address")
   endif()

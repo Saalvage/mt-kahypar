@@ -87,6 +87,37 @@ namespace mt_kahypar::metrics {
     }
   }
 
+  static thread_local std::vector<CAtomic<HyperedgeWeight>> _weightPerPartAccumulator;
+
+  template<typename F>
+  auto compute_per_part_cut_parallel(const PartitionedHypergraph& phg, F&& func) {
+    std::vector<CAtomic<HyperedgeWeight>>& accumulator = _weightPerPartAccumulator;
+
+    accumulator.clear();
+    accumulator.resize(phg.k());
+
+    phg.doParallelForAllEdges([&phg, &accumulator](HyperedgeID he) {
+      if (phg.connectivity(he) > 1) {
+        for (const PartitionID part : phg.connectivitySet(he)) {
+          accumulator[static_cast<std::size_t>(part)].fetch_add(phg.edgeWeight(he), std::memory_order_relaxed);
+        }
+      }
+    });
+
+    return func(accumulator);
+  }
+
+  HyperedgeWeight bottleneck(const PartitionedHypergraph& phg) {
+    return compute_per_part_cut_parallel(phg,
+      [](const std::vector<CAtomic<HyperedgeWeight>>& accumulator) {
+        HyperedgeWeight max = accumulator[0].load();
+        for (std::size_t i = 1; i < accumulator.size(); ++i) {
+          max = std::max(max, accumulator[i].load());
+        }
+        return max;
+      });
+  }
+
   bool isBalanced(const PartitionedHypergraph& phg, const Context& context) {
     size_t num_empty_parts = 0;
     for (PartitionID i = 0; i < context.partition.k; ++i) {
