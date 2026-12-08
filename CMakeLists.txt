@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR}/cmake/modules)
 
+add_definitions(-w)
+
 project(KaHyPar CXX C)
 set(PROJECT_VENDOR "Tobias Heuer")
 set(PROJECT_CONTACT "tobias.heuer@kit.edu")
