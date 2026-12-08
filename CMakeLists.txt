@@ -341,12 +341,31 @@ else()
   MESSAGE(STATUS "Found TBB library: inc=${TBB_INCLUDE_DIRS}, lib=${TBB_LIBRARIES}")
 endif()
 
-include_directories(SYSTEM ${TBB_INCLUDE_DIRS})
+# Guarantee that the selected TBB always wins over any other TBB that may leak into the
+# compile environment (a system TBB, a Spack/module-provided oneAPI TBB injected through
+# CXXFLAGS/CPATH by 'spack build-env' or environment modules, an Intel oneAPI installation).
+# Mixing oneAPI TBB (>= 2021) headers with the classic TBB headers used here in a single
+# translation unit breaks the parse of the classic headers (oneAPI's
+# tbb::detail::d0::split in an inline namespace vs. the classic tbb::split), which surfaces
+# as "error: expected type-specifier before 'split'" in tbb/tbb_stddef.h:434.
+# - include_directories(BEFORE ...) puts the directory at the front of all CMake-generated
+#   include paths.
+# - Prepending "-I<dir>" to CMAKE_CXX_FLAGS puts it in front of any -I flags that were
+#   injected through the environment (CXXFLAGS), because those end up at the very front of
+#   the compiler command line. GCC searches -I directories left to right, so the first
+#   matching directory wins.
+include_directories(BEFORE SYSTEM ${TBB_INCLUDE_DIRS})
+set(CMAKE_CXX_FLAGS "-I${TBB_INCLUDE_DIRS} ${CMAKE_CXX_FLAGS}")
+set(CMAKE_C_FLAGS "-I${TBB_INCLUDE_DIRS} ${CMAKE_C_FLAGS}")
 link_libraries(${TBB_LIBRARIES})
 # Ensure the linker can resolve the -ltbb / -ltbbmalloc_proxy flags below and that the resulting
 # binaries find the freshly built TBB at runtime.
 link_directories(${TBB_LIBRARY_DIRS})
 if(KAHYPAR_DOWNLOAD_TBB AND TBB_LIBRARY_DIRS)
+  # Also make sure the linker picks the freshly built TBB library over any -L flag injected
+  # through the environment (LDFLAGS), for the same reason as above.
+  set(CMAKE_EXE_LINKER_FLAGS "-L${TBB_LIBRARY_DIRS} ${CMAKE_EXE_LINKER_FLAGS}")
+  set(CMAKE_SHARED_LINKER_FLAGS "-L${TBB_LIBRARY_DIRS} ${CMAKE_SHARED_LINKER_FLAGS}")
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wl,-rpath,${TBB_LIBRARY_DIRS}")
 endif()
 
