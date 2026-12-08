@@ -266,6 +266,33 @@ if(KAHYPAR_DOWNLOAD_TBB)
   unset(_tbb_stddef_content)
   unset(_tbb_class_split_found)
 
+  # Compile-probe the downloaded headers with the project compiler. A TBB source tree that is
+  # present but broken (interrupted download/checkout, stale caches, local modifications, a
+  # second TBB leaking into the include path) otherwise only surfaces as obscure compile errors
+  # deep inside the TBB headers (e.g. "expected type-specifier before 'split'" in tbb_stddef.h).
+  include(CheckCXXSourceCompiles)
+  unset(TBB_CLASSIC_SOURCE_USABLE CACHE)
+  set(CMAKE_REQUIRED_INCLUDES ${TBB_INCLUDE_DIRS})
+  check_cxx_source_compiles(
+    "#include <tbb/tbb_stddef.h>
+     #if TBB_INTERFACE_VERSION != 11103
+     #error unexpected TBB_INTERFACE_VERSION (expected 11103 = oneTBB v2020.3)
+     #endif
+     tbb::split classic_split_probe;
+     int main() { return 0; }"
+    TBB_CLASSIC_SOURCE_USABLE)
+  unset(CMAKE_REQUIRED_INCLUDES)
+  if(NOT TBB_CLASSIC_SOURCE_USABLE)
+    message(FATAL_ERROR
+      "KAHYPAR_DOWNLOAD_TBB: The downloaded oneTBB headers in ${TBB_INCLUDE_DIRS} do not compile "
+      "with the project compiler (${CMAKE_CXX_COMPILER}). The source tree in ${TBB_SOURCE_DIR} is "
+      "broken or was tampered with (interrupted download/checkout, stale file caches), or another "
+      "TBB installation is leaking into the compile environment. Remove the directories "
+      "'_deps/onetbb-src', '_deps/onetbb-subbuild' and 'onetbb_build' in the build directory and "
+      "reconfigure. If the problem persists, check the environment for a second TBB "
+      "(CPATH/CPLUS_INCLUDE_PATH, 'module list', Intel oneAPI setvars.sh, /usr/include/tbb).")
+  endif()
+
   find_program(TBB_MAKE_PROGRAM make)
   if(NOT TBB_MAKE_PROGRAM)
     message(FATAL_ERROR "KAHYPAR_DOWNLOAD_TBB=On requires 'make' to build the downloaded TBB.")
