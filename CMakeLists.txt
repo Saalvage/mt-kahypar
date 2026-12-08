@@ -54,6 +54,13 @@ option(KAHYPAR_ENABLE_EXPERIMENTAL_FEATURES
 option(KAHYPAR_TRAVIS_BUILD
   "Indicate that this build is executed on Travis CI." OFF)
 
+option(KAHYPAR_DOWNLOAD_TBB
+  "Download and build a compatible (classic) TBB library automatically. This codebase uses the
+   deprecated task-scheduler API (tbb::task) which was removed in modern oneAPI TBB (>= 2021).
+   When enabled, a classic oneTBB release that still provides this API is downloaded and built
+   with the current toolchain. When disabled, an installed TBB is searched via find_package(TBB)."
+  ON)
+
 if(KAHYPAR_DISABLE_ASSERTIONS)
   add_compile_definitions(KAHYPAR_DISABLE_ASSERTIONS)
 endif(KAHYPAR_DISABLE_ASSERTIONS)
@@ -91,21 +98,24 @@ if(KAHYPAR_TRAVIS_BUILD)
 endif(KAHYPAR_TRAVIS_BUILD)
 
 if(KAHYPAR_USE_MINIMAL_BOOST)
-  include(ExternalProject)
-  ExternalProject_Add(boost
-    URL
-    http://downloads.sourceforge.net/project/boost/boost/1.56.0/boost_1_56_0.tar.bz2
-    #URL_MD5 6095876341956f65f9d35939ccea1a9f
-    DOWNLOAD_DIR /tmp/
-    PREFIX ${CMAKE_CURRENT_SOURCE_DIR}/external_tools/boost
-    CONFIGURE_COMMAND ""
-    BUILD_COMMAND ""
-    INSTALL_COMMAND "")
+  include(FetchContent)
+  FetchContent_Declare(boost
+    URL https://downloads.sourceforge.net/project/boost/boost/1.56.0/boost_1_56_0.tar.bz2
+  )
+  FetchContent_GetProperties(boost)
+  if(NOT boost_POPULATED)
+    FetchContent_Populate(boost)
+  endif()
 
-  include_directories(SYSTEM ${CMAKE_CURRENT_SOURCE_DIR}/external_tools/boost/src/boost/)
+  include_directories(SYSTEM ${boost_SOURCE_DIR})
 
-  # glob boost sources
-  file(GLOB MINI_BOOST_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/external_tools/boost/src/boost/libs/program_options/src/*.cpp)
+  # Glob program_options sources from the populated boost tree. This glob runs at configure time
+  # and therefore requires the boost sources to already be extracted (FetchContent_Populate above
+  # guarantees this, as opposed to the previous ExternalProject_Add based approach).
+  file(GLOB MINI_BOOST_SOURCES ${boost_SOURCE_DIR}/libs/program_options/src/*.cpp)
+  if(NOT MINI_BOOST_SOURCES)
+    message(FATAL_ERROR "KAHYPAR_USE_MINIMAL_BOOST=ON but Boost program_options sources were not found in ${boost_SOURCE_DIR}")
+  endif()
 
   add_library(mini_boost STATIC ${MINI_BOOST_SOURCES})
   set_target_properties(mini_boost PROPERTIES LINKER_LANGUAGE CXX)
@@ -190,10 +200,78 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 #find TBB
-find_package(TBB REQUIRED)
+if(KAHYPAR_DOWNLOAD_TBB)
+  # This codebase relies on the classic task-scheduler API (tbb::task, allocate_root(),
+  # allocate_continuation(), spawn_root_and_wait(), ...) which was removed in oneAPI TBB 2021.
+  # We therefore download a classic oneTBB release (v2020.3 - the last one that provided this
+  # API) and build it with the current compiler. The classic oneTBB release is built via its own
+  # Makefile (it has no CMake build system). The CXXFLAGS=-Wno-changes-meaning flag is required to
+  # build it with GCC >= 13 which otherwise treats the -Wchanges-meaning diagnostics as errors.
+  set(KAHYPAR_TBB_VERSION "v2020.3")
+
+  include(FetchContent)
+  FetchContent_Declare(onetbb
+    GIT_REPOSITORY https://github.com/uxlfoundation/oneTBB.git
+    GIT_TAG        ${KAHYPAR_TBB_VERSION})
+  FetchContent_GetProperties(onetbb)
+  if(NOT onetbb_POPULATED)
+    FetchContent_Populate(onetbb)
+  endif()
+
+  set(TBB_SOURCE_DIR ${onetbb_SOURCE_DIR})
+  set(TBB_BUILD_DIR  ${CMAKE_BINARY_DIR}/onetbb_build)
+  set(TBB_BUILD_PREFIX kp)
+  set(TBB_LIBRARY_DIRS ${TBB_BUILD_DIR}/${TBB_BUILD_PREFIX}_release)
+  set(TBB_INCLUDE_DIRS ${TBB_SOURCE_DIR}/include)
+
+  find_program(TBB_MAKE_PROGRAM make)
+  if(NOT TBB_MAKE_PROGRAM)
+    message(FATAL_ERROR "KAHYPAR_DOWNLOAD_TBB=On requires 'make' to build the downloaded TBB.")
+  endif()
+
+  include(ProcessorCount)
+  ProcessorCount(TBB_BUILD_JOBS)
+  if(NOT TBB_BUILD_JOBS OR TBB_BUILD_JOBS EQUAL 0)
+    set(TBB_BUILD_JOBS 1)
+  endif()
+
+  # Build once and cache the result. Re-running cmake must not rebuild TBB from scratch.
+  if(NOT EXISTS "${TBB_LIBRARY_DIRS}/libtbb.so")
+    message(STATUS "Building downloaded oneTBB ${KAHYPAR_TBB_VERSION} with the current toolchain")
+    execute_process(
+      COMMAND ${TBB_MAKE_PROGRAM} -j${TBB_BUILD_JOBS}
+              compiler=gcc tbb tbbmalloc
+              tbb_build_dir=${TBB_BUILD_DIR} tbb_build_prefix=${TBB_BUILD_PREFIX}
+              CXXFLAGS=-Wno-changes-meaning
+      WORKING_DIRECTORY ${TBB_SOURCE_DIR}
+      RESULT_VARIABLE TBB_BUILD_RESULT)
+
+    if(NOT EXISTS "${TBB_LIBRARY_DIRS}/libtbb.so")
+      message(FATAL_ERROR
+        "KAHYPAR_DOWNLOAD_TBB: Failed to build the downloaded oneTBB (result=${TBB_BUILD_RESULT}). "
+        "Remove the build directory and reconfigure, or set -DKAHYPAR_DOWNLOAD_TBB=OFF and install "
+        "a classic TBB 2020 compatible library on your system.")
+    endif()
+  endif()
+
+  file(GLOB TBB_LIBRARIES
+    "${TBB_LIBRARY_DIRS}/libtbb.so"
+    "${TBB_LIBRARY_DIRS}/libtbbmalloc.so"
+    "${TBB_LIBRARY_DIRS}/libtbbmalloc_proxy.so")
+  MESSAGE(STATUS "Found TBB library: inc=${TBB_INCLUDE_DIRS}, lib=${TBB_LIBRARIES}")
+else()
+  find_package(TBB REQUIRED)
+  MESSAGE(STATUS "Found TBB library: inc=${TBB_INCLUDE_DIRS}, lib=${TBB_LIBRARIES}")
+endif()
+
 include_directories(SYSTEM ${TBB_INCLUDE_DIRS})
 link_libraries(${TBB_LIBRARIES})
-MESSAGE(STATUS "Found TBB library: inc=${TBB_INCLUDE_DIRS}, lib=${TBB_LIBRARIES}")
+# Ensure the linker can resolve the -ltbb / -ltbbmalloc_proxy flags below and that the resulting
+# binaries find the freshly built TBB at runtime.
+link_directories(${TBB_LIBRARY_DIRS})
+if(KAHYPAR_DOWNLOAD_TBB AND TBB_LIBRARY_DIRS)
+  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wl,-rpath,${TBB_LIBRARY_DIRS}")
+endif()
 
 # find LIBNUMA
 FIND_PATH(NUMA_INCLUDE_DIR NAME numa.h
