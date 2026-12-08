@@ -29,6 +29,20 @@
 #include "tbb/task_group.h"
 #include "tbb/task_scheduler_init.h"
 
+// Tripwire against a foreign TBB leaking into the include path: this codebase requires the
+// classic TBB API (TBB_INTERFACE_VERSION 11103 = oneTBB v2020.3, the last release that
+// provides tbb::task / tbb::task_scheduler_init). If a oneAPI TBB (>= 2021, e.g. provided
+// by a Spack environment or an Intel oneAPI installation) shadows the downloaded TBB
+// headers, it fails here with a clear message instead of a cryptic parse error inside the
+// TBB headers ("expected type-specifier before 'split'" in tbb/tbb_stddef.h). The TBB
+// section in the top-level CMakeLists.txt pins the selected TBB to the front of the
+// include path to prevent this.
+#if !defined(TBB_INTERFACE_VERSION)
+#error "No classic TBB headers found (TBB_INTERFACE_VERSION undefined): a foreign TBB without the classic task API is shadowing the downloaded TBB headers. Check the include order of the failing compile command ('make VERBOSE=1') and the TBB section in the top-level CMakeLists.txt."
+#elif TBB_INTERFACE_VERSION != 11103
+#error "A foreign TBB (oneAPI TBB >= 2021?) is shadowing the downloaded classic TBB: this codebase requires TBB_INTERFACE_VERSION 11103 (oneTBB v2020.3), but found a different version. Check the include order of the failing compile command ('make VERBOSE=1') and the TBB section in the top-level CMakeLists.txt."
+#endif
+
 #include "mt-kahypar/macros.h"
 #include "mt-kahypar/parallel/hwloc_topology.h"
 #include "mt-kahypar/parallel/thread_pinning_observer.h"

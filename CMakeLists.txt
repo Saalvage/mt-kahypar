@@ -341,6 +341,9 @@ else()
   MESSAGE(STATUS "Found TBB library: inc=${TBB_INCLUDE_DIRS}, lib=${TBB_LIBRARIES}")
 endif()
 
+# ---------------------------------------------------------------------------
+# TBB include guard
+#
 # Guarantee that the selected TBB always wins over any other TBB that may leak into the
 # compile environment (a system TBB, a Spack/module-provided oneAPI TBB injected through
 # CXXFLAGS/CPATH by 'spack build-env' or environment modules, an Intel oneAPI installation).
@@ -348,15 +351,69 @@ endif()
 # translation unit breaks the parse of the classic headers (oneAPI's
 # tbb::detail::d0::split in an inline namespace vs. the classic tbb::split), which surfaces
 # as "error: expected type-specifier before 'split'" in tbb/tbb_stddef.h:434.
-# - include_directories(BEFORE ...) puts the directory at the front of all CMake-generated
-#   include paths.
-# - Prepending "-I<dir>" to CMAKE_CXX_FLAGS puts it in front of any -I flags that were
-#   injected through the environment (CXXFLAGS), because those end up at the very front of
-#   the compiler command line. GCC searches -I directories left to right, so the first
-#   matching directory wins.
+#
+# Verified GCC search order (GCC 13):  -I (left to right)  >  CPATH  >  -isystem  >
+# CPLUS_INCLUDE_PATH/C_INCLUDE_PATH  >  system dirs. Hence a single first-position
+# '-I<our TBB>' beats every environment vector.
+#
+# 1) Remove any foreign TBB '-I' / '-isystem' flags that a Spack environment or module
+#    system injected into the cached compiler flags (CXXFLAGS env var at configure time).
+function(_kp_scrub_foreign_tbb_flags _out_var _flags _keep_dir)
+  separate_arguments(_kp_items NATIVE_COMMAND "${_flags}")
+  set(_kp_out "")
+  set(_kp_prefix "")
+  set(_kp_inc_dir "")
+  set(_kp_keep_next FALSE)
+  foreach(_kp_item IN LISTS _kp_items)
+    if(_kp_keep_next)
+      set(_kp_keep_next FALSE)
+      set(_kp_inc_dir "${_kp_item}")
+    elseif(_kp_item STREQUAL "-I" OR _kp_item STREQUAL "-isystem")
+      set(_kp_keep_next TRUE)
+      set(_kp_prefix "${_kp_item} ")
+      set(_kp_inc_dir "")
+      continue()
+    elseif(_kp_item MATCHES "^-isystem")
+      string(SUBSTRING "${_kp_item}" 8 -1 _kp_inc_dir)
+      set(_kp_prefix "-isystem ")
+    elseif(_kp_item MATCHES "^-I")
+      string(SUBSTRING "${_kp_item}" 2 -1 _kp_inc_dir)
+      set(_kp_prefix "-I")
+    else()
+      list(APPEND _kp_out "${_kp_item}")
+      continue()
+    endif()
+    if(_kp_inc_dir MATCHES "tbb" AND NOT _kp_inc_dir STREQUAL "${_keep_dir}")
+      message(STATUS "TBB include guard: removing foreign TBB include flag '${_kp_prefix}${_kp_inc_dir}' from ${_out_var}")
+      set(_kp_prefix "")
+      set(_kp_inc_dir "")
+      continue()
+    endif()
+    list(APPEND _kp_out "${_kp_prefix}${_kp_inc_dir}")
+    set(_kp_prefix "")
+    set(_kp_inc_dir "")
+  endforeach()
+  list(JOIN _kp_out " " _kp_result)
+  set(${_out_var} "${_kp_result}" PARENT_SCOPE)
+endfunction()
+_kp_scrub_foreign_tbb_flags(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}" "${TBB_INCLUDE_DIRS}")
+_kp_scrub_foreign_tbb_flags(CMAKE_C_FLAGS "${CMAKE_C_FLAGS}" "${TBB_INCLUDE_DIRS}")
+foreach(_kp_env_var CPATH C_INCLUDE_PATH CPLUS_INCLUDE_PATH)
+  if(DEFINED ENV{${_kp_env_var}} AND ENV{${_kp_env_var}} MATCHES "tbb")
+    message(STATUS "TBB include guard: note - environment variable ${_kp_env_var} contains a 'tbb' entry ('$ENV{${_kp_env_var}}'). This is harmless: the '-I${TBB_INCLUDE_DIRS}' flag below is searched first.")
+  endif()
+endforeach()
+# 2) Pin the selected TBB to the very front of the include path:
+#    - include_directories(BEFORE ...) puts the directory at the front of all CMake-generated
+#      include paths.
+#    - Prepending "-I<dir>" to CMAKE_CXX_FLAGS puts it in front of any remaining flags that
+#      were injected through the environment (CXXFLAGS), because those end up at the very
+#      front of the compiler command line. GCC searches -I directories left to right, so the
+#      first matching directory wins.
 include_directories(BEFORE SYSTEM ${TBB_INCLUDE_DIRS})
 set(CMAKE_CXX_FLAGS "-I${TBB_INCLUDE_DIRS} ${CMAKE_CXX_FLAGS}")
 set(CMAKE_C_FLAGS "-I${TBB_INCLUDE_DIRS} ${CMAKE_C_FLAGS}")
+message(STATUS "TBB include guard: '${TBB_INCLUDE_DIRS}' is pinned to the front of the include path (selected TBB wins over any other TBB in the environment)")
 link_libraries(${TBB_LIBRARIES})
 # Ensure the linker can resolve the -ltbb / -ltbbmalloc_proxy flags below and that the resulting
 # binaries find the freshly built TBB at runtime.
