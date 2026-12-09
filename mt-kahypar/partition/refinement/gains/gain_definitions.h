@@ -114,7 +114,7 @@ struct BottleneckGainTypes : public kahypar::meta::PolicyBase {
   using GainCache = BottleneckGainCache;
   using DeltaGainCache = DeltaBottleneckGainCache;
   using Rollback = BottleneckRollback;
-  using FlowNetworkConstruction = SoedFlowNetworkConstruction;
+  using FlowNetworkConstruction = Km1FlowNetworkConstruction;
 };
 
 struct L2GainTypes : public kahypar::meta::PolicyBase {

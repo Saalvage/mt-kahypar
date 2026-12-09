@@ -75,6 +75,7 @@ class Km1GainCache {
   static constexpr bool requires_notification_before_update = false;
   static constexpr bool initializes_gain_cache_entry_after_batch_uncontractions = false;
   static constexpr bool invalidates_entries = true;
+  static constexpr bool requires_bottleneck_change = false;
 
   Km1GainCache() :
     _is_initialized(false),

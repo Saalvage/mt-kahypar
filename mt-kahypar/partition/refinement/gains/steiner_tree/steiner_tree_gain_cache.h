@@ -88,6 +88,7 @@ class SteinerTreeGainCache {
   static constexpr bool requires_notification_before_update = true;
   static constexpr bool initializes_gain_cache_entry_after_batch_uncontractions = true;
   static constexpr bool invalidates_entries = true;
+  static constexpr bool requires_bottleneck_change = false;
 
   SteinerTreeGainCache() :
     _is_initialized(false),

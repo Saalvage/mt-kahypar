@@ -593,7 +593,7 @@ class PartitionedHypergraph {
 
   // ! Changes the block id of vertex u from block 'from' to block 'to'
   // ! Returns true, if move of vertex u to corresponding block succeeds.
-  template<typename SuccessFunc>
+  template<bool RequiresBottleneckChange = false, typename SuccessFunc>
   MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
   bool changeNodePart(const HypernodeID u,
                       PartitionID from,
@@ -620,7 +620,7 @@ class PartitionedHypergraph {
       sync_update.edge_locks = &_pin_count_update_ownership;
       sync_update.moved_node = u;
       for ( const HyperedgeID he : incidentEdges(u) ) {
-        updatePinCountOfHyperedge(he, from, to, sync_update, delta_func, notify_func);
+        updatePinCountOfHyperedge<RequiresBottleneckChange>(he, from, to, sync_update, delta_func, notify_func);
       }
 
       return true;
@@ -675,7 +675,7 @@ class PartitionedHypergraph {
       gain_cache.deltaGainUpdate(*this, sync_update);
     };
     if constexpr ( !GainCache::requires_notification_before_update ) {
-      return changeNodePart(u, from, to, max_weight_to, report_success, my_delta_func);
+      return changeNodePart<GainCache::requires_bottleneck_change>(u, from, to, max_weight_to, report_success, my_delta_func);
     } else {
       return changeNodePart(u, from, to, max_weight_to, report_success, my_delta_func,
         [&](SynchronizedEdgeUpdate& sync_update) {
@@ -1331,6 +1331,7 @@ class PartitionedHypergraph {
   MutexWrapper _idk;
 
   // ! Updates pin count in part using a spinlock.
+  template <bool RequiresBottleneckChange>
   MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE void updatePinCountOfHyperedge(const HyperedgeID he,
                                                                     const PartitionID from,
                                                                     const PartitionID to,
@@ -1349,30 +1350,39 @@ class PartitionedHypergraph {
     sync_update.pin_counts_after = hasTargetGraph() ? &_con_info.pinCountSnapshot(he) : nullptr;
     _pin_count_update_ownership[he].unlock();
     if (!_part_metric_contribution.empty()) {
-      std::unique_lock lk{_idk.mutex};
+      auto do_move = [&] {
+        if (sync_update.pin_count_in_from_part_after == 0) {
+          sync_update.from_part_edge_sum_before = _part_metric_contribution[from].fetch_sub(
+            sync_update.edge_weight, std::memory_order_relaxed);
+        } else if (sync_update.pin_count_in_from_part_after == sync_update.edge_size - 1) {
+          sync_update.from_part_edge_sum_before = _part_metric_contribution[from].fetch_add(
+            sync_update.edge_weight, std::memory_order_relaxed);
+        }
 
-      PartitionID heaviest = heaviestPart();
-      HyperedgeWeight old_weight = _part_metric_contribution[heaviest].load(std::memory_order_relaxed);
+        if (sync_update.pin_count_in_to_part_after == sync_update.edge_size) {
+          sync_update.to_part_edge_sum_before = _part_metric_contribution[to].fetch_sub(
+            sync_update.edge_weight, std::memory_order_relaxed);
+        } else if (sync_update.pin_count_in_to_part_after == 1) {
+          sync_update.to_part_edge_sum_before = _part_metric_contribution[to].fetch_add(
+            sync_update.edge_weight, std::memory_order_relaxed);
+        }
+      };
 
-      if (sync_update.pin_count_in_from_part_after == 0) {
-        sync_update.from_part_edge_sum_before = _part_metric_contribution[from].fetch_sub(
-          sync_update.edge_weight, std::memory_order_relaxed);
-      } else if (sync_update.pin_count_in_from_part_after == sync_update.edge_size - 1) {
-        sync_update.from_part_edge_sum_before = _part_metric_contribution[from].fetch_add(
-          sync_update.edge_weight, std::memory_order_relaxed);
+      if constexpr (RequiresBottleneckChange) {
+        std::unique_lock lk{_idk.mutex};
+
+        PartitionID heaviest = heaviestPart();
+        HyperedgeWeight old_weight = _part_metric_contribution[heaviest].load(std::memory_order_relaxed);
+
+        do_move();
+
+        PartitionID new_heaviest = heaviestPart();
+        HyperedgeWeight new_weight = partSumCutEdgeWeight(new_heaviest);
+
+        sync_update.bottleneck_change = new_weight - old_weight;
+      } else {
+        do_move();
       }
-
-      if (sync_update.pin_count_in_to_part_after == sync_update.edge_size) {
-        sync_update.to_part_edge_sum_before = _part_metric_contribution[to].fetch_sub(
-          sync_update.edge_weight, std::memory_order_relaxed);
-      } else if (sync_update.pin_count_in_to_part_after == 1) {
-        sync_update.to_part_edge_sum_before = _part_metric_contribution[to].fetch_add(
-          sync_update.edge_weight, std::memory_order_relaxed);
-      }
-      PartitionID new_heaviest = heaviestPart();
-      HyperedgeWeight new_weight = partSumCutEdgeWeight(new_heaviest);
-
-      sync_update.bottleneck_change = new_weight - old_weight;
     }
     delta_func(sync_update);
   }
