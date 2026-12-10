@@ -34,6 +34,7 @@
 #include "mt-kahypar/definitions.h"
 #include "mt-kahypar/partition/mapping/target_graph.h"
 #include "mt-kahypar/utils/exception.h"
+#include "mt-kahypar/utils/pooled_vector.h"
 #include "mt-kahypar/utils/quadratic_delta.h"
 
 namespace mt_kahypar {
@@ -145,14 +146,9 @@ HyperedgeWeight compute_objective_parallel(const PartitionedHypergraph& phg) {
   return obj.combine(std::plus<>()) / (PartitionedHypergraph::is_graph ? 2 : 1);
 }
 
-static thread_local std::vector<HyperedgeWeight> _weightPerPartAccumulator;
-
 template<typename PartitionedHypergraph, typename F>
 auto compute_per_part_cut_parallel(const PartitionedHypergraph& phg, F&& func) {
-  std::vector<HyperedgeWeight>& accumulator = _weightPerPartAccumulator;
-
-  accumulator.clear();
-  accumulator.resize(phg.k());
+  PooledVector<HyperedgeWeight> accumulator(phg.k());
 
   phg.doParallelForAllEdges([&phg, &accumulator](HyperedgeID he) {
     if (phg.connectivity(he) > 1) {
@@ -162,7 +158,7 @@ auto compute_per_part_cut_parallel(const PartitionedHypergraph& phg, F&& func) {
     }
   });
 
-  return func(accumulator);
+  return func(*accumulator);
 }
 
 template<typename PartitionedHypergraph>
