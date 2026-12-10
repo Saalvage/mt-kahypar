@@ -438,6 +438,7 @@ namespace mt_kahypar::io {
     if ( context.partition.objective != Objective::soed && !PartitionedHypergraph::is_graph ) {
       printKeyValue(Objective::soed, metrics::quality(hypergraph, Objective::soed));
     }
+    printKeyValue(Objective::bottleneck, metrics::quality(hypergraph, Objective::bottleneck));
     BalanceMetrics imbalance = metrics::imbalance(hypergraph, context);
     printKeyValue("Imbalance", imbalance.imbalance_value);
     if ( context.partition.verbose_logging && !context.partition.allow_empty_blocks ) {

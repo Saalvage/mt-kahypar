@@ -33,6 +33,7 @@
 #include "mt-kahypar/definitions.h"
 #include "mt-kahypar/partition/mapping/target_graph.h"
 #include "mt-kahypar/utils/exception.h"
+#include "mt-kahypar/utils/pooled_vector.h"
 
 namespace mt_kahypar {
 
@@ -148,6 +149,29 @@ HyperedgeWeight contribution(const PartitionedHypergraph& phg, const HyperedgeID
   return func(phg, he);
 }
 
+template<typename PartitionedHypergraph, typename F>
+auto compute_per_part_cut_parallel(const PartitionedHypergraph& phg, F&& func) {
+  PooledVector<HyperedgeWeight> accumulator(phg.k());
+
+  phg.doParallelForAllEdges([&phg, &accumulator](HyperedgeID he) {
+    if (phg.connectivity(he) > 1) {
+      for (const PartitionID part : phg.connectivitySet(he)) {
+        std::atomic_ref{accumulator[static_cast<std::size_t>(part)]}.fetch_add(phg.edgeWeight(he), std::memory_order_relaxed);
+      }
+    }
+  });
+
+  return func(*accumulator);
+}
+
+template<typename PartitionedHypergraph>
+HyperedgeWeight compute_objective_parallel_bottleneck(const PartitionedHypergraph& phg) {
+  return compute_per_part_cut_parallel(phg,
+  [](const std::vector<HyperedgeWeight>& accumulator) {
+    return std::ranges::max(accumulator);
+  });
+}
+
 }
 
 template<typename PartitionedHypergraph>
@@ -171,6 +195,8 @@ HyperedgeWeight quality(const PartitionedHypergraph& hg,
     case Objective::soed:
       return parallel ? compute_objective_parallel<Objective::soed>(hg) :
         compute_objective_sequentially<Objective::soed>(hg);
+    case Objective::bottleneck:
+      return compute_objective_parallel_bottleneck(hg);
     case Objective::steiner_tree:
       return parallel ? compute_objective_parallel<Objective::steiner_tree>(hg) :
         compute_objective_sequentially<Objective::steiner_tree>(hg);

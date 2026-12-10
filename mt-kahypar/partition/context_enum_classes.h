@@ -73,6 +73,7 @@ enum class Objective : uint8_t {
   cut,
   km1,
   soed,
+  bottleneck,
   steiner_tree,
   UNDEFINED
 };

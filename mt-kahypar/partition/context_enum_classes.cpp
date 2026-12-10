@@ -104,6 +104,7 @@ namespace mt_kahypar {
       case Objective::cut: return os << "cut";
       case Objective::km1: return os << "km1";
       case Objective::soed: return os << "soed";
+      case Objective::bottleneck: return os << "bottleneck";
       case Objective::steiner_tree: return os << "steiner_tree";
       case Objective::UNDEFINED: return os << "UNDEFINED";
         // omit default case to trigger compiler warning for missing cases
