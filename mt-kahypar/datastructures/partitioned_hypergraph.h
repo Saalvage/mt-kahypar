@@ -154,19 +154,6 @@ class PartitionedHypergraph {
     freeInternalData();
   }
 
-  void resetData() {
-    tbb::parallel_invoke([&] {
-    }, [&] {
-      _part_ids.assign(_part_ids.size(), kInvalidPartition);
-    }, [&] {
-      _con_info.reset();
-    }, [&] {
-      for (auto& x : _part_weights) x.store(0, std::memory_order_relaxed);
-    }, [&] {
-      _part_metric_contribution.clear();
-    });
-  }
-
   // ####################### General Hypergraph Stats ######################
 
   Hypergraph& hypergraph() {
@@ -365,6 +352,11 @@ class PartitionedHypergraph {
   // ! Unique id of a hyperedge
   HyperedgeID uniqueEdgeID(const HyperedgeID e) const {
     return e;
+  }
+
+  // ! Range of unique id edge ids
+  HyperedgeID maxUniqueID() const {
+    return initialNumEdges();
   }
 
   // ! Sets the weight of a hyperedge
@@ -807,6 +799,29 @@ class PartitionedHypergraph {
     initializeBlockMetricContributions();
   }
 
+  // ! Reset partition in parallel
+  void resetData(const HyperedgeID previous_num_edges, const HyperedgeID /*previous_num_unique_edges*/) {
+    tbb::parallel_invoke([&] {
+      _part_ids.assign(_part_ids.size(), kInvalidPartition, true);
+    }, [&] {
+      _con_info.reset(previous_num_edges, true);
+    }, [&] {
+      for (auto& x : _part_weights) x.store(0, std::memory_order_relaxed);
+    }, [&] {
+      _part_metric_contribution.clear();
+    });
+
+    ASSERT([&] {
+      for ( HyperedgeID he = previous_num_edges; he < initialNumEdges(); ++he ) {
+        for ( PartitionID block = 0; block < _k; ++block ) {
+          if ( _con_info.pinCountInPart(he, block) != 0 ) return false;
+        }
+        if ( _con_info.connectivity(he) != 0 ) return false;
+      }
+      return true;
+    }(), "Connectivity information after the reset prefix is in invalid state");
+  }
+
   // ! Reset partition (not thread-safe)
   void resetPartition() {
     _part_ids.assign(_part_ids.size(), kInvalidPartition, false);
@@ -814,7 +829,7 @@ class PartitionedHypergraph {
     _part_metric_contribution.clear();
 
     // Reset pin count in part and connectivity set
-    _con_info.reset(false);
+    _con_info.reset(_input_num_edges, false);
   }
 
   // ! Reset synchronization. Necessary after changeNodePartNoSync (not thread-safe)

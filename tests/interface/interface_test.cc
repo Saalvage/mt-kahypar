@@ -215,12 +215,17 @@ namespace mt_kahypar {
     hyperedges[6] = 3;  hyperedges[7] = 4; hyperedges[8] = 6;                     // Hyperedge 2
     hyperedges[9] = 2; hyperedges[10] = 5; hyperedges[11] = 6;                    // Hyperedge 3
 
-    mt_kahypar_hypergraph_t hypergraph;
+    mt_kahypar_hypergraph_t hypergraph = mt_kahypar_create_hypergraph(
+        context, num_vertices, num_hyperedges, hyperedge_indices.get(),
+        hyperedges.get(), nullptr, nullptr, &error);
+    ASSERT_NE(hypergraph.hypergraph, nullptr);
+    mt_kahypar_free_hypergraph(hypergraph);
 
     auto attempt_construction = [&](const char* issue){
       hypergraph = mt_kahypar_create_hypergraph(
         context, num_vertices, num_hyperedges, hyperedge_indices.get(),
         hyperedges.get(), nullptr, nullptr, &error);
+      ASSERT_EQ(hypergraph.hypergraph, nullptr);
       ASSERT_EQ(error.status, INVALID_INPUT) << V(issue);
       mt_kahypar_free_error_content(&error);
     };
@@ -310,12 +315,17 @@ namespace mt_kahypar {
     hyperedges[6] = 3;  hyperedges[7] = 4; hyperedges[8] = 6;                     // Hyperedge 2
     hyperedges[9] = 2; hyperedges[10] = 5; hyperedges[11] = 6;                    // Hyperedge 3
 
-    mt_kahypar_hypergraph_t hypergraph;
+    mt_kahypar_hypergraph_t hypergraph = mt_kahypar_create_hypergraph(
+        context, num_vertices, num_hyperedges, hyperedge_indices.get(),
+        hyperedges.get(), nullptr, nullptr, &error);
+    ASSERT_NE(hypergraph.hypergraph, nullptr);
+    mt_kahypar_free_hypergraph(hypergraph);
 
     auto attempt_construction = [&](const char* issue){
       hypergraph = mt_kahypar_create_hypergraph(
         context, num_vertices, num_hyperedges, hyperedge_indices.get(),
         hyperedges.get(), nullptr, nullptr, &error);
+      ASSERT_EQ(hypergraph.hypergraph, nullptr);
       ASSERT_EQ(error.status, INVALID_INPUT) << V(issue);
       mt_kahypar_free_error_content(&error);
     };
@@ -401,11 +411,15 @@ namespace mt_kahypar {
     edges[8] = 2;  edges[9] = 3;
     edges[10] = 3; edges[11] = 4;
 
-    mt_kahypar_hypergraph_t graph;
+    mt_kahypar_hypergraph_t graph = mt_kahypar_create_graph(
+        context, num_vertices, num_hyperedges, edges.get(), nullptr, nullptr, &error);
+    ASSERT_NE(graph.hypergraph, nullptr);
+    mt_kahypar_free_hypergraph(graph);
 
     auto attempt_construction = [&](const char* issue){
       graph = mt_kahypar_create_graph(
         context, num_vertices, num_hyperedges, edges.get(), nullptr, nullptr, &error);
+      ASSERT_EQ(graph.hypergraph, nullptr);
       ASSERT_EQ(error.status, INVALID_INPUT) << V(issue);
       mt_kahypar_free_error_content(&error);
     };
@@ -426,6 +440,51 @@ namespace mt_kahypar {
     }
 
     mt_kahypar_free_hypergraph(graph);
+  }
+
+  TEST(MtKaHyPar, TargetGraphConstructionHandlesErrors) {
+    mt_kahypar_error_t error;
+    mt_kahypar_context_t* context = mt_kahypar_context_from_preset(DEFAULT);
+    mt_kahypar_hypernode_id_t num_vertices = 5;
+    mt_kahypar_hyperedge_id_t num_hyperedges = 6;
+
+    std::unique_ptr<mt_kahypar_hypernode_id_t[]> edges =
+      std::make_unique<mt_kahypar_hypernode_id_t[]>(12);
+    edges[0] = 0;  edges[1] = 1;
+    edges[2] = 0;  edges[3] = 2;
+    edges[4] = 1;  edges[5] = 2;
+    edges[6] = 1;  edges[7] = 3;
+    edges[8] = 2;  edges[9] = 3;
+    edges[10] = 3; edges[11] = 4;
+
+    mt_kahypar_target_graph_t* target_graph = mt_kahypar_create_target_graph(
+      context, num_vertices, num_hyperedges, edges.get(), nullptr, &error);
+    ASSERT_NE(target_graph, nullptr);
+    mt_kahypar_free_target_graph(target_graph);
+
+    auto attempt_construction = [&](const char* issue){
+      target_graph = mt_kahypar_create_target_graph(
+        context, num_vertices, num_hyperedges, edges.get(), nullptr, &error);
+      ASSERT_EQ(target_graph, nullptr);
+      ASSERT_EQ(error.status, INVALID_INPUT) << V(issue);
+      mt_kahypar_free_error_content(&error);
+    };
+
+    edges[2] = 42;
+    attempt_construction("invalid endpoint");
+
+    edges[2] = 2;
+    attempt_construction("self loop");
+
+    if constexpr (sizeof(HypernodeID) < 8) {
+      edges[2] = static_cast<mt_kahypar_hypernode_id_t>(std::numeric_limits<HypernodeID>::max()) + 1;
+      attempt_construction("overflow node ID");
+      edges[2] = 0;
+
+      num_vertices = static_cast<mt_kahypar_hypernode_id_t>(std::numeric_limits<HypernodeID>::max()) + 6;
+      attempt_construction("overflow num nodes");
+    }
+    mt_kahypar_free_target_graph(target_graph);
   }
 
   TEST(MtKaHyPar, ConstructUnweightedDynamicGraph) {
@@ -469,11 +528,15 @@ namespace mt_kahypar {
     edges[8] = 2;  edges[9] = 3;
     edges[10] = 3; edges[11] = 4;
 
-    mt_kahypar_hypergraph_t graph;
+    mt_kahypar_hypergraph_t graph = mt_kahypar_create_graph(
+        context, num_vertices, num_hyperedges, edges.get(), nullptr, nullptr, &error);
+    ASSERT_NE(graph.hypergraph, nullptr);
+    mt_kahypar_free_hypergraph(graph);
 
     auto attempt_construction = [&](const char* issue){
       graph = mt_kahypar_create_graph(
         context, num_vertices, num_hyperedges, edges.get(), nullptr, nullptr, &error);
+      ASSERT_EQ(graph.hypergraph, nullptr);
       ASSERT_EQ(error.status, INVALID_INPUT) << V(issue);
       mt_kahypar_free_error_content(&error);
     };
