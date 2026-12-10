@@ -54,8 +54,10 @@ class L2GainComputation : public GainComputationBase<L2GainComputation, L2Attrib
                        const HypernodeID hn,
                        RatingMap& tmp_scores,
                        Gain& isolated_block_gain,
-                       const bool) {
+                       const bool consider_non_adjacent_blocks) {
     ASSERT(tmp_scores.size() == 0, "Rating map not empty");
+
+    HyperedgeWeight incident_weight = 0;
     PartitionID from = phg.partID(hn);
     for (const HyperedgeID& he : phg.incidentEdges(hn)) {
       HypernodeID edge_size = phg.edgeSize(he);
@@ -65,6 +67,7 @@ class L2GainComputation : public GainComputationBase<L2GainComputation, L2Attrib
 
       HypernodeID pin_count_in_from_part = phg.pinCountInPart(he, from);
       HyperedgeWeight weight = phg.edgeWeight(he);
+      incident_weight += weight;
       // TODO: Use connectivity here?
       if (pin_count_in_from_part == edge_size) {
         // In case, the hyperedge is a non-cut hyperedge, we would increase
@@ -75,15 +78,33 @@ class L2GainComputation : public GainComputationBase<L2GainComputation, L2Attrib
         isolated_block_gain -= weight;
       }
 
+      // We default the score to each block to be the total incident weight of the node.
+      // We therefore must subtract the weight of pre-existing cut edges here.
       for (const PartitionID& to : phg.connectivitySet(he)) {
         if (from == to) continue;
 
         HypernodeID pin_count_in_to_part = phg.pinCountInPart(he, to);
-        if (pin_count_in_to_part == 0) {
+        // This is always true, as we are iterating through the connectivity set.
+        // if (pin_count_in_to_part != 0)
+        tmp_scores[to] -= weight;
+        if (pin_count_in_to_part == edge_size - 1) {
+          // The target block is no longer affected by the cut.
           tmp_scores[to] -= weight;
-        } else if (pin_count_in_to_part == edge_size - 1) {
-          tmp_scores[to] += weight;
         }
+      }
+    }
+
+    if (consider_non_adjacent_blocks) {
+      for (PartitionID p = 0; p < from; ++p) {
+        tmp_scores[p] += incident_weight;
+      }
+
+      for (PartitionID p = from + 1; p < phg.k(); ++p) {
+        tmp_scores[p] += incident_weight;
+      }
+    } else {
+      for (auto& [_, weight_delta] : tmp_scores) {
+        weight_delta += incident_weight;
       }
     }
 
@@ -119,7 +140,7 @@ class L2GainComputation : public GainComputationBase<L2GainComputation, L2Attrib
 
   HyperedgeWeight gain(const Gain to_score,
                        const Gain isolated_block_gain) {
-    return isolated_block_gain - to_score;
+    return isolated_block_gain + to_score;
   }
 
   void changeNumberOfBlocksImpl(const PartitionID) {
