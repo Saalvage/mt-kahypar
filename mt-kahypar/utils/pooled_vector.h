@@ -21,11 +21,23 @@ struct PooledVector {
     }
 
     ~PooledVector() {
-        _pool.emplace_back(vec);
+        if (vec != nullptr) {
+            _pool.emplace_back(vec);
+        }
     }
 
     PooledVector(const PooledVector&) = delete;
     PooledVector& operator=(const PooledVector&) = delete;
+
+    PooledVector(PooledVector&& other) noexcept {
+        vec = other.vec;
+        other.vec = nullptr;
+    }
+
+    PooledVector& operator=(PooledVector&& other) noexcept {
+        std::swap(vec, other.vec);
+        return *this;
+    }
 
     const std::vector<T>& operator*() const {
         return *vec;

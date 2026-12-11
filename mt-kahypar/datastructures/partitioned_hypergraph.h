@@ -46,6 +46,7 @@
 #include "mt-kahypar/utils/range.h"
 #include "mt-kahypar/utils/timer.h"
 #include "mt-kahypar/utils/exception.h"
+#include "mt-kahypar/utils/pooled_vector.h"
 
 namespace mt_kahypar {
 
@@ -793,10 +794,18 @@ class PartitionedHypergraph {
   void initializePartition() {
     tbb::parallel_invoke(
             [&] { initializeBlockWeights(); },
-            [&] { initializePinCountInPart(); }
+            [&] {
+              initializePinCountInPart();
+              // Depends on pin counts being initialized.
+              _part_metric_contribution.clear();
+              _part_metric_contribution.resize(_k);
+              auto cuts = computeBlockMetricContributions();
+              for (std::size_t i = 0; i < _k; ++i) {
+                _part_metric_contribution[i].store(cuts[i], std::memory_order_relaxed);
+              }
+              ASSERT(checkPerPartMetricContributionConsistency());
+            }
     );
-    // Depends on pin counts being initialized.
-    initializeBlockMetricContributions();
   }
 
   // ! Reset partition in parallel
@@ -933,19 +942,19 @@ class PartitionedHypergraph {
     return success;
   }
 
-  bool checkPerPartMetricContributionConsistency() {
+  bool checkPerPartMetricContributionConsistency() const {
     if (_part_metric_contribution.empty()) {
       return true;
     }
 
 	vec<HyperedgeWeight> recomputed(_k);
-    for (HyperedgeID he = 0; he < initialNumEdges(); ++he) {
-      if (edgeIsEnabled(he) && connectivity(he) > 1) {
-        for (const PartitionID part : connectivitySet(he)) {
-          recomputed[static_cast<std::size_t>(part)] += edgeWeight(he);
-        }
+  for (HyperedgeID he = 0; he < initialNumEdges(); ++he) {
+    if (edgeIsEnabled(he) && connectivity(he) > 1) {
+      for (const PartitionID part : connectivitySet(he)) {
+        recomputed[static_cast<std::size_t>(part)] += edgeWeight(he);
       }
     }
+  }
 
 	for (PartitionID part = 0; part < _k; ++part) {
 		if (recomputed[part] != partSumCutEdgeWeight(part)) {
@@ -1233,30 +1242,27 @@ class PartitionedHypergraph {
     _k = 0;
   }
 
-  void initializeBlockMetricContributions() {
-    std::unique_lock lk{_blockMetricContributionInitializationLock.mutex};
+  PooledVector<HyperedgeWeight> computeBlockMetricContributions() const {
+    tbb::enumerable_thread_specific<std::vector<HyperedgeWeight>> accs(_k);
+    tbb::parallel_for(tbb::blocked_range<HyperedgeID>(ID(0), _hg->_num_hyperedges),
+      [&](const tbb::blocked_range<HyperedgeID>& range) {
+      auto& acc = accs.local();
+      for (HyperedgeID he = range.begin(); he != range.end(); ++he) {
+        if (edgeIsEnabled(he) && connectivity(he) > 1) {
+          for (const PartitionID part : connectivitySet(he)) {
+            acc[static_cast<std::size_t>(part)] += edgeWeight(he);
+          }
+        }
+      }
+    });
 
-    _part_metric_contribution.clear();
-    _part_metric_contribution.resize(_k);
-    for (HyperedgeID he = 0; he < initialNumEdges(); ++he) {
-      if (edgeIsEnabled(he) && connectivity(he) > 1) {
-        for (const PartitionID part : connectivitySet(he)) {
-          _part_metric_contribution[static_cast<std::size_t>(part)].fetch_add(edgeWeight(he), std::memory_order_relaxed);
-        }
+    PooledVector<HyperedgeWeight> out(_k);
+    for (const auto& acc : accs) {
+      for (PartitionID p = 0; p < _k; ++p) {
+        out[p] += acc[p];
       }
     }
-    /*std::cout << "COMPUTED" << std::endl;
-    for (PartitionID p = 0; p < _k; ++p) {
-      std::cout << _part_metric_contribution[p].load(std::memory_order_relaxed) << " ";
-    }
-    std::cout << std::endl;*/
-    /*doParallelForAllEdges([this](HyperedgeID he) {
-      if (connectivity(he) > 1) {
-        for (const PartitionID part : connectivitySet(he)) {
-          _part_metric_contribution[static_cast<std::size_t>(part)].fetch_add(edgeWeight(he), std::memory_order_relaxed);
-        }
-      }
-    });*/
+    return out;
   }
 
   MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE PartitionID heaviestPart() const {
@@ -1341,9 +1347,7 @@ class PartitionedHypergraph {
 
     MutexWrapper& operator=(const MutexWrapper&) { return *this; }
     MutexWrapper& operator=(MutexWrapper&&) { return *this; }
-  };
-
-  MutexWrapper _idk;
+  } _moveNodeMutex;
 
   // ! Updates pin count in part using a spinlock.
   template <bool RequiresBottleneckChange>
@@ -1384,7 +1388,7 @@ class PartitionedHypergraph {
       };
 
       if constexpr (RequiresBottleneckChange) {
-        std::unique_lock lk{_idk.mutex};
+        std::unique_lock lk{_moveNodeMutex.mutex};
 
         PartitionID heaviest = heaviestPart();
         HyperedgeWeight old_weight = _part_metric_contribution[heaviest].load(std::memory_order_relaxed);

@@ -148,47 +148,42 @@ HyperedgeWeight compute_objective_parallel(const PartitionedHypergraph& phg) {
 
 template<typename PartitionedHypergraph, typename F>
 auto compute_per_part_cut_parallel(const PartitionedHypergraph& phg, F&& func) {
+  auto cuts = phg.computeBlockMetricContributions();
+  return func(*cuts);
+}
+
+template<typename PartitionedHypergraph, typename F>
+auto compute_per_part_cut_sequential(const PartitionedHypergraph& phg, F&& func) {
   PooledVector<HyperedgeWeight> accumulator(phg.k());
 
-  phg.doParallelForAllEdges([&phg, &accumulator](HyperedgeID he) {
+  for (HyperedgeID he : phg.edges()) {
     if (phg.connectivity(he) > 1) {
       for (const PartitionID part : phg.connectivitySet(he)) {
-        std::atomic_ref{accumulator[static_cast<std::size_t>(part)]}.fetch_add(phg.edgeWeight(he), std::memory_order_relaxed);
+        accumulator[static_cast<std::size_t>(part)] += phg.edgeWeight(he);
       }
     }
-  });
+  }
 
   return func(*accumulator);
 }
 
 template<typename PartitionedHypergraph>
-HyperedgeWeight compute_objective_parallel_bottleneck(const PartitionedHypergraph& phg) {
-  return compute_per_part_cut_parallel(phg,
-    [](const std::vector<HyperedgeWeight>& accumulator) {
-      return std::ranges::max(accumulator);
-    });
+HyperedgeWeight compute_objective_bottleneck(const PartitionedHypergraph& phg, bool parallel) {
+  auto acc = [](const std::vector<HyperedgeWeight>& accumulator) {
+    return std::ranges::max(accumulator);
+  };
+  return parallel ? compute_per_part_cut_parallel(phg, acc) : compute_per_part_cut_sequential(phg, acc);
 }
 
 template<typename PartitionedHypergraph>
-HyperedgeWeight compute_objective_parallel_l2(const PartitionedHypergraph& phg) {
-  return compute_per_part_cut_parallel(phg,
-  [&](const std::vector<HyperedgeWeight>& accumulator) {
-    /*std::cout << "METRIC ACTUAL" << std::endl;
-    for (const auto& value : accumulator) {
-      std::cout << value << " ";
-    }
-    if constexpr (requires {
-      phg.partSumCutEdgeWeight(2);
-    }) {
-      std::cout << std::endl << "METRIC STORED" << std::endl;
-      for (int i = 0; i < phg.k(); ++i) {
-        std::cout << phg.partSumCutEdgeWeight(i) << " ";
-      }
-    }
-    std::cout << std::endl;*/
-    auto range = std::ranges::views::transform(accumulator, [](const HyperedgeWeight& value) { return quadratic_delta(HyperedgeWeight(0), value); });
+HyperedgeWeight compute_objective_l2(const PartitionedHypergraph& phg, bool parallel) {
+  auto acc = [](const std::vector<HyperedgeWeight>& accumulator) {
+    auto range = std::ranges::views::transform(accumulator, [](const HyperedgeWeight& value) {
+      return quadratic_delta(HyperedgeWeight(0), value);
+    });
     return std::accumulate(range.begin(), range.end(), HyperedgeWeight{0}, std::plus{});
-  });
+  };
+  return parallel ? compute_per_part_cut_parallel(phg, acc) : compute_per_part_cut_sequential(phg, acc);
 }
 
 template<Objective objective, typename PartitionedHypergraph>
@@ -231,9 +226,9 @@ HyperedgeWeight quality(const PartitionedHypergraph& hg,
       return parallel ? compute_objective_parallel<Objective::soed>(hg) :
         compute_objective_sequentially<Objective::soed>(hg);
     case Objective::bottleneck:
-      return compute_objective_parallel_bottleneck(hg);
+      return compute_objective_bottleneck(hg, parallel);
     case Objective::l2:
-      return compute_objective_parallel_l2(hg);
+      return compute_objective_l2(hg, parallel);
     case Objective::steiner_tree:
       return parallel ? compute_objective_parallel<Objective::steiner_tree>(hg) :
         compute_objective_sequentially<Objective::steiner_tree>(hg);
@@ -250,8 +245,6 @@ HyperedgeWeight contribution(const PartitionedHypergraph& hg,
     case Objective::cut: return contribution<Objective::soed>(hg, he);
     case Objective::km1: return contribution<Objective::km1>(hg, he);
     case Objective::soed: return contribution<Objective::soed>(hg, he);
-    case Objective::bottleneck: return contribution<Objective::soed>(hg, he);
-    case Objective::l2: return contribution<Objective::soed>(hg, he);
     case Objective::steiner_tree: return contribution<Objective::steiner_tree>(hg, he);
     default: throw InvalidParameterException("Unknown Objective");
   }
