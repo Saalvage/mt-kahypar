@@ -266,7 +266,7 @@ class L2GainCache {
       if (edge_size == 1) {
         continue;
       }
-	  const HypernodeID pin_count = partitioned_hg.pinCountInPart(e, block_of_u);
+      const HypernodeID pin_count = partitioned_hg.pinCountInPart(e, block_of_u);
       if (pin_count == edge_size) {
         penalty += partitioned_hg.edgeWeight(e);
       } else if (pin_count == 1) {
@@ -295,7 +295,7 @@ class L2GainCache {
       if (edge_size == 1) {
         continue;
       }
-	  const HypernodeID pin_count = partitioned_hg.pinCountInPart(e, to);
+      const HypernodeID pin_count = partitioned_hg.pinCountInPart(e, to);
       if (pin_count == edge_size - 1) {
         benefit -= partitioned_hg.edgeWeight(e);
       } else if (pin_count == 0) {

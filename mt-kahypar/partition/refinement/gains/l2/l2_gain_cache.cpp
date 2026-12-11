@@ -32,40 +32,97 @@
 
 #include "mt-kahypar/datastructures/synchronized_edge_update.h"
 #include "mt-kahypar/definitions.h"
-#include "mt-kahypar/utils/quadratic_delta.h"
 
 namespace mt_kahypar {
 
 template<typename PartitionedHypergraph>
-void L2GainCache::initializeGainCache(const PartitionedHypergraph& partitioned_hg) {
-  ASSERT(!_is_initialized, "Gain cache is already initialized");
-  ASSERT(_k <= 0 || _k >= partitioned_hg.k(),
-    "Gain cache was already initialized for a different k" << V(_k) << V(partitioned_hg.k()));
-  allocateGainTable(partitioned_hg.topLevelNumNodes(), partitioned_hg.k());
-
-  if constexpr (requires { partitioned_hg.partSumCutEdgeWeights(); }) {
-    _edge_weight_sum_per_partition = &partitioned_hg.partSumCutEdgeWeights();
-  }
-
-  // TODO: Optimize.
-  _is_initialized = true;
-  recomputeAll(partitioned_hg);
+MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
+static void aggregateEdgeContributionForNode(const PartitionedHypergraph& partitioned_hg,
+        const PartitionID block_of_u,
+        const HyperedgeID he,
+        HyperedgeWeight& incident_weight_aggregator,
+        HyperedgeWeight& penalty_aggregator,
+        vec<HyperedgeWeight>& benefit_aggregator) {
+    const HypernodeID edge_size = partitioned_hg.edgeSize(he);
+    if (edge_size <= 1) return;
+    const HypernodeID pin_count = partitioned_hg.pinCountInPart(he, block_of_u);
+    const HyperedgeWeight edge_weight = partitioned_hg.edgeWeight(he);
+    incident_weight_aggregator += edge_weight;
+    if (pin_count == edge_size) {
+        penalty_aggregator += edge_weight;
+    } else if (pin_count == 1) {
+        penalty_aggregator -= edge_weight;
+    }
+    for (const PartitionID& to : partitioned_hg.connectivitySet(he)) {
+        const HypernodeID to_pin_count = partitioned_hg.pinCountInPart(he, to);
+        if (to_pin_count == edge_size - 1) {
+            benefit_aggregator[to] -= partitioned_hg.edgeWeight(he);
+        }
+        // if (pin_count != 0) // Always true
+        benefit_aggregator[to] -= partitioned_hg.edgeWeight(he);
+    }
 }
 
 template<typename PartitionedHypergraph>
-MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
-void L2GainCache::recomputeAll(const PartitionedHypergraph& partitioned_hg) {
+void L2GainCache::initializeGainCache(const PartitionedHypergraph& partitioned_hg) {
+    ASSERT(!_is_initialized, "Gain cache is already initialized");
+    ASSERT(_k <= 0 || _k >= partitioned_hg.k(),
+    "Gain cache was already initialized for a different k" << V(_k) << V(partitioned_hg.k()));
+    allocateGainTable(partitioned_hg.topLevelNumNodes(), partitioned_hg.k());
+
+    _edge_weight_sum_per_partition = &partitioned_hg.partSumCutEdgeWeights();
+
+    tbb::enumerable_thread_specific<vec<Gain>> ets_mtb(_k, 0);
+    tbb::concurrent_vector<HypernodeID> high_degree_vertices;
     tbb::parallel_for(tbb::blocked_range<HypernodeID>(HypernodeID(0), partitioned_hg.initialNumNodes()),
-        [&](tbb::blocked_range<HypernodeID>& r) {
-            for (HypernodeID u = r.begin(); u < r.end(); ++u) {
-                if (partitioned_hg.nodeIsEnabled(u)) {
-                    _gain_cache[penalty_index(u)].store(recomputePenaltyWeight(partitioned_hg, u), std::memory_order_relaxed);
-                    for (PartitionID to = 0; to < _k; ++to) {
-                        _gain_cache[benefit_index(u, to)].store(recomputeBenefitWeight(partitioned_hg, u, to), std::memory_order_relaxed);
-                    }
-                }
+[&](tbb::blocked_range<HypernodeID>& r) {
+        auto& acc = ets_mtb.local();
+        for (HypernodeID u = r.begin(); u < r.end(); ++u) {
+            if (!partitioned_hg.nodeIsEnabled(u)) continue;
+            if (partitioned_hg.nodeDegree(u) > HIGH_DEGREE_THRESHOLD) {
+                high_degree_vertices.push_back(u);
+            } else {
+                initializeGainCacheEntryForNode(partitioned_hg, u, acc);
             }
+        }
+    });
+
+    // Compute gain of all high degree vertices
+    for ( const HypernodeID& u : high_degree_vertices ) {
+        tbb::enumerable_thread_specific<HyperedgeWeight> ets_mfp(0);
+        tbb::enumerable_thread_specific<HyperedgeWeight> ets_mfiw(0);
+        const PartitionID from = partitioned_hg.partID(u);
+        const HypernodeID degree_of_u = partitioned_hg.nodeDegree(u);
+        tbb::parallel_for(tbb::blocked_range<HypernodeID>(ID(0), degree_of_u),
+          [&](tbb::blocked_range<HypernodeID>& r) {
+          vec<HyperedgeWeight>& benefit_aggregator = ets_mtb.local();
+          HyperedgeWeight& penalty_aggregator = ets_mfp.local();
+          HyperedgeWeight& incident_weight_aggregator = ets_mfiw.local();
+          size_t current_pos = r.begin();
+          for ( const HyperedgeID& he : partitioned_hg.incidentEdges(u, r.begin()) ) {
+            aggregateEdgeContributionForNode(partitioned_hg, from, he,
+              incident_weight_aggregator, penalty_aggregator, benefit_aggregator);
+            ++current_pos;
+            if ( current_pos == r.end() ) {
+              break;
+            }
+          }
         });
+
+        // Aggregate thread locals to compute overall gain of the high degree vertex
+        const HyperedgeWeight penalty_term = ets_mfp.combine(std::plus<HyperedgeWeight>());
+        const HyperedgeWeight incident_weight = ets_mfiw.combine(std::plus<HyperedgeWeight>());
+        _gain_cache[penalty_index(u)].store(penalty_term, std::memory_order_relaxed);
+        for (PartitionID p = 0; p < _k; ++p) {
+            HyperedgeWeight move_to_benefit = 0;
+            for ( auto& l_move_to_benefit : ets_mtb ) {
+                move_to_benefit += l_move_to_benefit[p];
+                l_move_to_benefit[p] = 0;
+            }
+            _gain_cache[benefit_index(u, p)].store(move_to_benefit + incident_weight, std::memory_order_relaxed);
+        }
+    }
+    _is_initialized = true;
 }
 
 bool L2GainCache::triggersDeltaGainUpdate(const SynchronizedEdgeUpdate& sync_update) {
@@ -185,10 +242,18 @@ template<typename PartitionedHypergraph>
 void L2GainCache::initializeGainCacheEntryForNode(const PartitionedHypergraph& partitioned_hg,
                                                    const HypernodeID u,
                                                    vec<Gain>& benefit_aggregator) {
-  (void)partitioned_hg;
-  (void)u;
-  (void)benefit_aggregator;
-  throw 2;
+    const PartitionID block_of_u = partitioned_hg.partID(u);
+    Gain penalty = 0;
+    Gain incident_weight = 0;
+    for (HyperedgeID e : partitioned_hg.incidentEdges(u)) {
+        aggregateEdgeContributionForNode(partitioned_hg, block_of_u, e, incident_weight, penalty, benefit_aggregator);
+    }
+
+    _gain_cache[penalty_index(u)].store(penalty, std::memory_order_relaxed);
+    for (PartitionID i = 0; i < _k; ++i) {
+        _gain_cache[benefit_index(u, i)].store(benefit_aggregator[i] + incident_weight, std::memory_order_relaxed);
+        benefit_aggregator[i] = 0;
+    }
 }
 
 
