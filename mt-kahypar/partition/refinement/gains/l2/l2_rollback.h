@@ -42,27 +42,42 @@ namespace mt_kahypar {
  * node u is moved from block V_i to block V_j. Each node in this sequence is moved at most once.
  * Moreover, we assume that all node moves with an index < i are performed before m_i.
  *
- * The parallel gain recomputation algorithm iterates over all hyperedges e \in E in parallel.
- * We then iterate over the pins of e and compute some auxilliary data based on
- * which we then decide if we attribute an increase or reduction by w(e) to a moved pin.
- * This class implements the functions required by the rollback algorithm to recompute all gain values
- * for the connectivity metric.
+ * The L2 (or more generally Lp) objective is sum_i W(V_i)^p, where W(V_i) is the weight of all cut
+ * hyperedges that contain a pin of V_i. The gain of a move therefore depends on the global values
+ * W(V_i) at the time of the move and can not be attributed to single hyperedges. However, a move
+ * (u, V_i, V_j) only changes W(V_i) and W(V_j), and the change of both values is the sum of
+ * per-hyperedge contributions:
+ *  - W(V_i) increases by w(e) if e becomes a cut edge  (cut penalty) and
+ *           decreases by w(e) if V_i leaves e's connectivity set (km1 benefit)
+ *  - W(V_j) increases by w(e) if V_j joins e's connectivity set (km1 penalty) and
+ *           decreases by w(e) if e is removed from the cut (cut benefit)
+ * These per-hyperedge contributions can be computed in parallel with the same auxiliary data
+ * as for the soed metric. The global rollback then computes the gains via a parallel prefix
+ * scan over the block weight deltas of the move sequence.
 */
 class L2Rollback {
- public:
-  static constexpr bool supports_parallel_rollback = false;
-  static constexpr bool needs_sequential_rollback = true;
 
-  /**
-   * This class stores for a hyperedge and block the correponding data required to
-   * recompute the gain values. Since the soed metric can be expressed as connectivity
-   * plus cut metric, we use the rollback data of the km1 and cut rollback class.
-   */
+  using CutRecalculationData = typename CutRollback::RecalculationData;
+  using Km1RecalculationData = typename Km1Rollback::RecalculationData;
+
+ public:
+  static constexpr bool supports_parallel_rollback = true;
+  static constexpr bool needs_sequential_rollback = true;
+  // ! The rollback computes the changes of the cut edge weight of the from and to block
+  // ! of each move instead of its gain (see fromDelta(...) and toDelta(...))
+  static constexpr bool computes_block_weight_deltas = true;
+
   struct RecalculationData {
-    RecalculationData() { }
+    CutRecalculationData cut_data;
+    Km1RecalculationData km1_data;
+
+    RecalculationData() :
+      cut_data(),
+      km1_data() { }
 
     void reset() {
-
+      cut_data.reset();
+      km1_data.reset();
     }
   };
 
@@ -70,46 +85,59 @@ class L2Rollback {
   static void updateMove(const MoveID m_id,
                          const Move& m,
                          vec<RecalculationData>& r) {
-      (void)m_id;
-      (void)m;
-      (void)r;
-      throw 2;
+    r[m.to].km1_data.first_in = std::min(r[m.to].km1_data.first_in, m_id);
+    r[m.from].km1_data.last_out = std::max(r[m.from].km1_data.last_out, m_id);
+    r[m.from].cut_data.first_out = std::min(r[m.from].cut_data.first_out, m_id);
+    r[m.to].cut_data.last_in = std::max(r[m.to].cut_data.last_in, m_id);
+    ++r[m.from].cut_data.moved_out;
   }
 
   // Updates the number of non-moved in a block.
   static void updateNonMovedPinInBlock(const PartitionID block,
                                        vec<RecalculationData>& r) {
-      (void)block;
-      (void)r;
-      throw 2;
+    r[block].km1_data.remaining_pins++;
   }
 
+  // ! Change of the cut edge weight of block m.from caused by move m on hyperedge e
   template<typename PartitionedHypergraph>
-  static HyperedgeWeight benefit(const PartitionedHypergraph& phg,
+  static HyperedgeWeight fromDelta(const PartitionedHypergraph& phg,
+                                   const HyperedgeID e,
+                                   const MoveID m_id,
+                                   const Move& m,
+                                   vec<RecalculationData>& r) {
+    const HyperedgeWeight edge_weight = phg.edgeWeight(e);
+    const HypernodeID edge_size = phg.edgeSize(e);
+    // m is the last node that leaves m.from => m.from leaves the connectivity set of e
+    const bool leaves_connectivity_set = r[m.from].km1_data.last_out == m_id &&
+      r[m.from].km1_data.first_in > m_id && r[m.from].km1_data.remaining_pins == 0;
+    // m is the first node that leaves m.from while all pins were in m.from => e becomes a cut edge
+    const bool was_potentially_non_cut_edge_at_some_point =
+      phg.pinCountInPart(e, m.from) + r[m.from].cut_data.moved_out == edge_size;
+    const bool becomes_cut = was_potentially_non_cut_edge_at_some_point &&
+      r[m.from].cut_data.first_out == m_id && m_id > r[m.from].cut_data.last_in;
+    return (static_cast<HyperedgeWeight>(becomes_cut) -
+            static_cast<HyperedgeWeight>(leaves_connectivity_set)) * edge_weight;
+  }
+
+  // ! Change of the cut edge weight of block m.to caused by move m on hyperedge e
+  template<typename PartitionedHypergraph>
+  static HyperedgeWeight toDelta(const PartitionedHypergraph& phg,
                                  const HyperedgeID e,
                                  const MoveID m_id,
                                  const Move& m,
                                  vec<RecalculationData>& r) {
-    (void)phg;
-    (void)e;
-    (void)m_id;
-    (void)m;
-    (void)r;
-    throw 2;
-  }
-
-  template<typename PartitionedHypergraph>
-  static HyperedgeWeight penalty(const PartitionedHypergraph& phg,
-                                 const HyperedgeID e,
-                                 const MoveID m_id,
-                                 const Move& m,
-                                 vec<RecalculationData>& r) {
-    (void)phg;
-    (void)e;
-    (void)m_id;
-    (void)m;
-    (void)r;
-    throw 2;
+    const HyperedgeWeight edge_weight = phg.edgeWeight(e);
+    const HypernodeID edge_size = phg.edgeSize(e);
+    // m is the first node that joins m.to => m.to joins the connectivity set of e
+    const bool joins_connectivity_set = r[m.to].km1_data.first_in == m_id &&
+      r[m.to].km1_data.last_out < m_id && r[m.to].km1_data.remaining_pins == 0;
+    // m is the last node that joins m.to and afterwards all pins are in m.to => e is removed from the cut
+    const bool was_potentially_non_cut_edge_at_some_point =
+      phg.pinCountInPart(e, m.to) + r[m.to].cut_data.moved_out == edge_size;
+    const bool becomes_non_cut = was_potentially_non_cut_edge_at_some_point &&
+      r[m.to].cut_data.last_in == m_id && m_id < r[m.to].cut_data.first_out;
+    return (static_cast<HyperedgeWeight>(joins_connectivity_set) -
+            static_cast<HyperedgeWeight>(becomes_non_cut)) * edge_weight;
   }
 };
 

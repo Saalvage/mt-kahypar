@@ -35,6 +35,8 @@
 #include "mt-kahypar/utils/timer.h"
 #include "mt-kahypar/partition/refinement/gains/gain_cache_ptr.h"
 #include "mt-kahypar/datastructures/synchronized_edge_update.h"
+#include "mt-kahypar/utils/quadratic_delta.h"
+#include "mt-kahypar/utils/exception.h"
 
 namespace mt_kahypar {
 
@@ -217,17 +219,28 @@ namespace mt_kahypar {
         const MoveID m_id = tracker.moveOfNode[v];
         Move& m = tracker.getMove(m_id);
 
-        const HyperedgeWeight benefit = Rollback::benefit(phg, e, m_id, m, r);;
-        const HyperedgeWeight penalty = Rollback::penalty(phg, e, m_id, m, r);
+        if constexpr ( computes_block_weight_deltas ) {
+          const HyperedgeWeight from_delta = Rollback::fromDelta(phg, e, m_id, m, r);
+          const HyperedgeWeight to_delta = Rollback::toDelta(phg, e, m_id, m, r);
+          if ( from_delta != 0 ) {
+            block_weight_deltas[m_id - tracker.firstMoveID].from.fetch_add(from_delta, std::memory_order_relaxed);
+          }
+          if ( to_delta != 0 ) {
+            block_weight_deltas[m_id - tracker.firstMoveID].to.fetch_add(to_delta, std::memory_order_relaxed);
+          }
+        } else {
+          const HyperedgeWeight benefit = Rollback::benefit(phg, e, m_id, m, r);
+          const HyperedgeWeight penalty = Rollback::penalty(phg, e, m_id, m, r);
 
-        if ( benefit > 0 ) {
-          // increase gain of v by benefit
-          std::atomic_ref(m.gain).fetch_add(benefit, std::memory_order::relaxed);
-        }
+          if ( benefit > 0 ) {
+            // increase gain of v by benefit
+            std::atomic_ref(m.gain).fetch_add(benefit, std::memory_order::relaxed);
+          }
 
-        if ( penalty > 0 ) {
-          // decrease gain of v by penalty
-          std::atomic_ref(m.gain).fetch_sub(penalty, std::memory_order::relaxed);
+          if ( penalty > 0 ) {
+            // decrease gain of v by penalty
+            std::atomic_ref(m.gain).fetch_sub(penalty, std::memory_order::relaxed);
+          }
         }
       }
     }
@@ -368,8 +381,18 @@ namespace mt_kahypar {
       }
     };
 
+    if constexpr ( computes_block_weight_deltas ) {
+      if ( block_weight_deltas.size() < tracker.numPerformedMoves() ) {
+        block_weight_deltas.resize(tracker.numPerformedMoves());
+      }
+    }
+
     tbb::parallel_for(MoveID(0), tracker.numPerformedMoves(), [&](MoveID m_id) {
       tracker.moveOrder[m_id].gain = 0;
+      if constexpr ( computes_block_weight_deltas ) {
+        block_weight_deltas[m_id].from.store(0, std::memory_order_relaxed);
+        block_weight_deltas[m_id].to.store(0, std::memory_order_relaxed);
+      }
     });
 
     if (context.refinement.fm.iter_moves_on_recalc) {
@@ -393,6 +416,110 @@ namespace mt_kahypar {
       }
     } else{
       tbb::parallel_for(ID(0), phg.initialNumEdges(), recalculate_and_distribute_for_hyperedge);
+    }
+
+    if constexpr ( computes_block_weight_deltas ) {
+      computeGainsFromBlockWeightDeltas(phg, sharedData);
+    }
+  }
+
+  /**
+   * Computes the gain of each move from the change of the cut edge weight of its from and to block.
+   * The gain of a move m = (u, V_i, V_j) is -(f(W(V_i) + d_i) - f(W(V_i)) + f(W(V_j) + d_j) - f(W(V_j))),
+   * where W(V) is the cut edge weight of block V before m, d_i and d_j are the deltas caused by m
+   * and f(x) = x^p. The values W(V) before each move are computed by a parallel prefix scan.
+   */
+  template<typename BlockWeightDelta>
+  struct BlockWeightGainScan {
+    vec<Move>& moves;
+    const vec<BlockWeightDelta>& deltas;
+    vec<HyperedgeWeight> block_weights;
+
+    BlockWeightGainScan(BlockWeightGainScan& b, tbb::split) :
+      moves(b.moves),
+      deltas(b.deltas),
+      block_weights(b.block_weights.size(), 0) { }
+
+    BlockWeightGainScan(vec<Move>& moves,
+                        const vec<BlockWeightDelta>& deltas,
+                        vec<HyperedgeWeight>&& initial_block_weights) :
+      moves(moves),
+      deltas(deltas),
+      block_weights(std::move(initial_block_weights)) { }
+
+    void operator()(const tbb::blocked_range<MoveID>& r, tbb::pre_scan_tag) {
+      for (MoveID i = r.begin(); i < r.end(); ++i) {
+        const Move& m = moves[i];
+        if (m.isValid()) {
+          block_weights[m.from] += deltas[i].from.load(std::memory_order_relaxed);
+          block_weights[m.to] += deltas[i].to.load(std::memory_order_relaxed);
+        }
+      }
+    }
+
+    void operator()(const tbb::blocked_range<MoveID>& r, tbb::final_scan_tag) {
+      for (MoveID i = r.begin(); i < r.end(); ++i) {
+        Move& m = moves[i];
+        if (m.isValid()) {
+          const HyperedgeWeight from_delta = deltas[i].from.load(std::memory_order_relaxed);
+          const HyperedgeWeight to_delta = deltas[i].to.load(std::memory_order_relaxed);
+          m.gain = -(quadratic_delta(block_weights[m.from], from_delta) +
+                     quadratic_delta(block_weights[m.to], to_delta));
+          block_weights[m.from] += from_delta;
+          block_weights[m.to] += to_delta;
+        }
+      }
+    }
+
+    void reverse_join(BlockWeightGainScan& lhs) {
+      for (size_t i = 0; i < block_weights.size(); ++i) {
+        block_weights[i] += lhs.block_weights[i];
+      }
+    }
+
+    void assign(BlockWeightGainScan& b) {
+      block_weights = b.block_weights;
+    }
+  };
+
+  template<typename GraphAndGainTypes>
+  void GlobalRollback<GraphAndGainTypes>::computeGainsFromBlockWeightDeltas(PartitionedHypergraph& phg,
+                                                                           FMSharedData& sharedData) {
+    if constexpr ( requires { phg.partSumCutEdgeWeight(PartitionID(0)); } ) {
+      GlobalMoveTracker& tracker = sharedData.moveTracker;
+      const MoveID num_moves = tracker.numPerformedMoves();
+      const PartitionID k = context.partition.k;
+
+      // The partition contains all moves => cut edge weights before the moves are
+      // the current ones minus the sum of all deltas
+      tbb::enumerable_thread_specific<vec<HyperedgeWeight>> ets_total_deltas(
+        [&] { return vec<HyperedgeWeight>(k, 0); });
+      tbb::parallel_for(tbb::blocked_range<MoveID>(0, num_moves), [&](const tbb::blocked_range<MoveID>& r) {
+        vec<HyperedgeWeight>& total = ets_total_deltas.local();
+        for (MoveID i = r.begin(); i < r.end(); ++i) {
+          const Move& m = tracker.moveOrder[i];
+          if (m.isValid()) {
+            total[m.from] += block_weight_deltas[i].from.load(std::memory_order_relaxed);
+            total[m.to] += block_weight_deltas[i].to.load(std::memory_order_relaxed);
+          }
+        }
+      });
+      vec<HyperedgeWeight> initial_block_weights(k, 0);
+      for (PartitionID b = 0; b < k; ++b) {
+        initial_block_weights[b] = phg.partSumCutEdgeWeight(b);
+      }
+      for (const vec<HyperedgeWeight>& total : ets_total_deltas) {
+        for (PartitionID b = 0; b < k; ++b) {
+          initial_block_weights[b] -= total[b];
+        }
+      }
+
+      BlockWeightGainScan<BlockWeightDelta> scan(
+        tracker.moveOrder, block_weight_deltas, std::move(initial_block_weights));
+      tbb::parallel_scan(tbb::blocked_range<MoveID>(0, num_moves), scan);
+    } else {
+      unused(phg); unused(sharedData);
+      throw UnsupportedOperationException("Block weight based rollback requires tracking of cut edge weights per block");
     }
   }
 

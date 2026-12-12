@@ -43,6 +43,23 @@ class GlobalRollback {
   using Rollback = typename GraphAndGainTypes::Rollback;
   using RecalculationData = typename Rollback::RecalculationData;
 
+  // ! The rollback computes the change of the cut edge weight of the from and to block of each move.
+  // ! Gains are then derived from these deltas via a parallel prefix scan.
+  static constexpr bool computes_block_weight_deltas = [] {
+    if constexpr (requires { Rollback::computes_block_weight_deltas; }) {
+      return Rollback::computes_block_weight_deltas;
+    } else {
+      return false;
+    }
+  }();
+  static constexpr bool block_weight_deltas_available = computes_block_weight_deltas &&
+    requires(const PartitionedHypergraph& phg) { phg.partSumCutEdgeWeight(PartitionID(0)); };
+
+  struct BlockWeightDelta {
+    CAtomic<HyperedgeWeight> from;
+    CAtomic<HyperedgeWeight> to;
+  };
+
 public:
   explicit GlobalRollback(const HyperedgeID num_hyperedges,
                           const Context& context,
@@ -62,7 +79,7 @@ public:
                                      FMSharedData& sharedData,
                                      const vec<HypernodeWeight>& partWeights,
                                      const std::vector<HypernodeWeight>& maxPartWeights) {
-    if (!Rollback::needs_sequential_rollback && context.refinement.fm.rollback_parallel) {
+    if ((!Rollback::needs_sequential_rollback || block_weight_deltas_available) && context.refinement.fm.rollback_parallel) {
       return revertToBestPrefixParallel(phg, sharedData, partWeights, maxPartWeights);
     } else {
       return revertToBestPrefixSequential(phg, sharedData, partWeights, maxPartWeights);
@@ -84,6 +101,8 @@ public:
                                                      FMSharedData& sharedData,
                                                      const HyperedgeID& he);
   void recalculateGains(PartitionedHypergraph& phg, FMSharedData& sharedData);
+
+  void computeGainsFromBlockWeightDeltas(PartitionedHypergraph& phg, FMSharedData& sharedData);
 
   HyperedgeWeight revertToBestPrefixSequential(PartitionedHypergraph& phg,
                                                FMSharedData& sharedData,
@@ -115,6 +134,7 @@ private:
 
   tbb::enumerable_thread_specific< vec<RecalculationData> > ets_recalc_data;
   vec<CAtomic<uint32_t>> last_recalc_round;
+  vec<BlockWeightDelta> block_weight_deltas;
   uint32_t round;
 };
 
