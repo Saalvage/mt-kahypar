@@ -148,8 +148,21 @@ HyperedgeWeight compute_objective_parallel(const PartitionedHypergraph& phg) {
 
 template<typename PartitionedHypergraph, typename F>
 auto compute_per_part_cut_parallel(const PartitionedHypergraph& phg, F&& func) {
-  auto cuts = phg.computeBlockMetricContributions();
-  return func(*cuts);
+  if constexpr (requires { phg.computeBlockMetricContributions(); }) {
+    auto cuts = phg.computeBlockMetricContributions();
+    return func(*cuts);
+  }
+
+  PooledVector<HyperedgeWeight> accumulator(phg.k());
+  phg.doParallelForAllEdges([&phg, &accumulator](HyperedgeID he) {
+    if (phg.connectivity(he) > 1) {
+      for (const PartitionID part : phg.connectivitySet(he)) {
+        std::atomic_ref{accumulator[static_cast<std::size_t>(part)]}.fetch_add(phg.edgeWeight(he), std::memory_order_relaxed);
+      }
+    }
+  });
+
+  return func(*accumulator);
 }
 
 template<typename PartitionedHypergraph, typename F>
