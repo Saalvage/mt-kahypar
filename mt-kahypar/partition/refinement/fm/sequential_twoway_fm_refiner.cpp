@@ -29,6 +29,7 @@
 #include "mt-kahypar/definitions.h"
 #include "mt-kahypar/partition/metrics.h"
 #include "mt-kahypar/partition/refinement/fm/stop_rule.h"
+#include "mt-kahypar/partition/refinement/gains/l2/l2_attributed_gains.h"
 
 namespace mt_kahypar {
 
@@ -55,7 +56,14 @@ bool SequentialTwoWayFmRefiner<TypeTraits>::refine(Metrics& best_metrics, std::m
     _he_state[he] = HEState::FREE;
   }
 
+  // The priority queue always orders the moves by their cut gain. For the Lp metric, this gain differs
+  // from the change of the objective, which we therefore track separately to find the best prefix of moves.
+  const bool is_lp_metric = _context.partition.objective == Objective::l2;
+  HyperedgeWeight current_quality = best_metrics.quality;
   auto border_vertex_update = [&](const SynchronizedEdgeUpdate& sync_update) {
+                            if ( is_lp_metric ) {
+                              current_quality += L2AttributedGains::gain(sync_update);
+                            }
                             if ( sync_update.edge_size > 1 ) {
                               if ( sync_update.pin_count_in_from_part_after == 0 ) {
                                 _border_vertices.becameNonCutHyperedge(_phg, sync_update.he, _vertex_state);
@@ -66,7 +74,6 @@ bool SequentialTwoWayFmRefiner<TypeTraits>::refine(Metrics& best_metrics, std::m
                           };
 
   parallel::scalable_vector<HypernodeID> performed_moves;
-  HyperedgeWeight current_cut = best_metrics.quality;
   size_t min_cut_idx = 0;
   StopRule stopping_rule(_phg.initialNumNodes());
   while ( !_pq.empty() && !stopping_rule.searchShouldStop() ) {
@@ -115,18 +122,20 @@ bool SequentialTwoWayFmRefiner<TypeTraits>::refine(Metrics& best_metrics, std::m
 
       performed_moves.push_back(hn);
       DBG << "Moved hypernode" << hn << "from block" << from << "to block" << to << "with gain" << gain;
-      current_cut -= gain;
+      if ( !is_lp_metric ) {
+        current_quality -= gain;
+      }
       stopping_rule.update(gain);
 
-      Metrics current_metrics{current_cut, metrics::onlyImbalance(_phg, _context)};
+      Metrics current_metrics{current_quality, metrics::onlyImbalance(_phg, _context)};
       if ( current_metrics.isBetter(best_metrics) ) {
-        DBG << GREEN << "2Way FM improved cut from" << best_metrics.quality << "to" << current_cut
+        DBG << GREEN << "2Way FM improved cut from" << best_metrics.quality << "to" << current_quality
             << "(Imbalance:" << current_metrics.imbalance << ")" << END;
         stopping_rule.reset();
         best_metrics = current_metrics;
         min_cut_idx = performed_moves.size();
       } else {
-        DBG << RED << "2Way FM decreased cut to" << current_cut
+        DBG << RED << "2Way FM decreased cut to" << current_quality
             << "(Imbalance:" << current_metrics.imbalance << ")" << END;
       }
     }

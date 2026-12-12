@@ -308,6 +308,12 @@ class InitialPartitioningDataContainer {
     }
 
     void refineCurrentPartition(Metrics& current_metric, std::mt19937& prng) {
+      if constexpr ( requires { _partitioned_hypergraph.initializeBlockCutWeightsSequential(); } ) {
+        if ( _context.partition.objective == Objective::l2 ) {
+          _partitioned_hypergraph.initializeBlockCutWeightsSequential();
+        }
+      }
+
       if ( _context.partition.k == 2 && _twoway_fm ) {
         bool improvement = true;
         for ( size_t i = 0; i < _context.initial_partitioning.fm_refinment_rounds && improvement; ++i ) {

@@ -218,15 +218,19 @@ class DeltaPartitionedHypergraph {
           sync_update.connectivity_set_after = &deepCopyOfConnectivitySet(he);
         }
         if (sync_update.pin_count_in_from_part_after == 0) {
-          sync_update.from_part_edge_sum_before = _phg->partSumCutEdgeWeight(from) + (_part_metric_contribution_delta[from] -= sync_update.edge_weight);
+          sync_update.from_part_edge_sum_before = partSumCutEdgeWeight(from);
+          _part_metric_contribution_delta[from] -= sync_update.edge_weight;
         } else if (sync_update.pin_count_in_from_part_after == sync_update.edge_size - 1) {
-          sync_update.from_part_edge_sum_before = _phg->partSumCutEdgeWeight(from) +  (_part_metric_contribution_delta[from] += sync_update.edge_weight);
+          sync_update.from_part_edge_sum_before = partSumCutEdgeWeight(from);
+          _part_metric_contribution_delta[from] += sync_update.edge_weight;
         }
 
         if (sync_update.pin_count_in_to_part_after == sync_update.edge_size) {
-          sync_update.to_part_edge_sum_before = _phg->partSumCutEdgeWeight(to) + (_part_metric_contribution_delta[to] -= sync_update.edge_weight);
+          sync_update.to_part_edge_sum_before = partSumCutEdgeWeight(to);
+          _part_metric_contribution_delta[to] -= sync_update.edge_weight;
         } else if (sync_update.pin_count_in_to_part_after == 1) {
-          sync_update.to_part_edge_sum_before = _phg->partSumCutEdgeWeight(to) + (_part_metric_contribution_delta[to] += sync_update.edge_weight);
+          sync_update.to_part_edge_sum_before = partSumCutEdgeWeight(to);
+          _part_metric_contribution_delta[to] += sync_update.edge_weight;
         }
         delta_func(sync_update);
       }

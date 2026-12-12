@@ -808,6 +808,20 @@ class PartitionedHypergraph {
     );
   }
 
+  // ! Initializes the cut weight of each block sequentially. Required for the Lp metric, if block ids are
+  // ! assigned with setNodePart(...), which does not maintain the cut weights.
+  void initializeBlockCutWeightsSequential() {
+    _part_metric_contribution.clear();
+    _part_metric_contribution.resize(_k);
+    for ( const HyperedgeID& he : edges() ) {
+      if ( connectivity(he) > 1 ) {
+        for ( const PartitionID& block : connectivitySet(he) ) {
+          _part_metric_contribution[block].fetch_add(edgeWeight(he), std::memory_order_relaxed);
+        }
+      }
+    }
+  }
+
   // ! Reset partition in parallel
   void resetData(const HyperedgeID previous_num_edges, const HyperedgeID /*previous_num_unique_edges*/) {
     tbb::parallel_invoke([&] {
