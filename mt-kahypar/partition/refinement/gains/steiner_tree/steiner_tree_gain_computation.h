@@ -49,6 +49,7 @@ class SteinerTreeGainComputation : public GainComputationBase<SteinerTreeGainCom
   using RatingMap = typename Base::RatingMap;
 
   static constexpr bool is_independent_of_block = false;
+  static constexpr bool benefits_from_non_adjacent_blocks = false;
 
   SteinerTreeGainComputation(const Context& context,
                                 bool disable_randomization = false) :

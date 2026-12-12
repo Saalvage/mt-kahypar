@@ -50,7 +50,7 @@ namespace mt_kahypar {
     if ( hypergraph.isBorderNode(hn) && !hypergraph.isFixed(hn) ) {
       ASSERT(hypergraph.nodeIsEnabled(hn));
 
-      Move best_move = _gain.computeMaxGainMove(hypergraph, hn, false, false, unconstrained);
+      Move best_move = _gain.computeMaxGainMove(hypergraph, hn, false, GainCalculator::benefits_from_non_adjacent_blocks, unconstrained);
       // We perform a move if it either improves the solution quality or, in case of a
       // zero gain move, the balance of the solution.
       const bool positive_gain = best_move.gain < 0;

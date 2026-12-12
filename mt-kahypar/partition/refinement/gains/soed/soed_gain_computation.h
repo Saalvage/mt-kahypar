@@ -44,6 +44,7 @@ class SoedGainComputation : public GainComputationBase<SoedGainComputation, Soed
   using RatingMap = typename Base::RatingMap;
 
   static constexpr bool is_independent_of_block = true;
+  static constexpr bool benefits_from_non_adjacent_blocks = false;
 
   SoedGainComputation(const Context& context,
                       bool disable_randomization = false) :

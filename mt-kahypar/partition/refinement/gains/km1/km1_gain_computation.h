@@ -44,6 +44,7 @@ class Km1GainComputation : public GainComputationBase<Km1GainComputation, Km1Att
   using RatingMap = typename Base::RatingMap;
 
   static constexpr bool is_independent_of_block = true;
+  static constexpr bool benefits_from_non_adjacent_blocks = false;
 
   Km1GainComputation(const Context& context,
                      bool disable_randomization = false) :

@@ -46,6 +46,7 @@ class CutGainComputation : public GainComputationBase<CutGainComputation, CutAtt
   using RatingMap = typename Base::RatingMap;
 
   static constexpr bool is_independent_of_block = true;
+  static constexpr bool benefits_from_non_adjacent_blocks = false;
 
   CutGainComputation(const Context& context,
                      bool disable_randomization = false) :
