@@ -141,6 +141,12 @@ class BottleneckGainCache {
     return -(prev_max - new_max);
   }
 
+  MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
+  HyperedgeWeight isolatedBlockGain(const HypernodeID u, PartitionID from, PartitionID empty_block) const {
+    ASSERT(_is_initialized, "Gain cache is not initialized");
+    return -gain(u, from, empty_block);
+  }
+
   template<typename PartitionedHypergraph>
   MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
   void recomputeAll(const PartitionedHypergraph& partitioned_hg);

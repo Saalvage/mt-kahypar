@@ -135,6 +135,12 @@ class CutGainCache {
     return _gain_cache[penalty_index(u)].load(std::memory_order_relaxed);
   }
 
+  MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
+  HyperedgeWeight isolatedBlockGain(const HypernodeID u, PartitionID from, PartitionID /*empty_block*/) const {
+    ASSERT(_is_initialized, "Gain cache is not initialized");
+    return penaltyTerm(u, from);
+  }
+
   // ! Recomputes the penalty term entry in the gain cache
   template<typename PartitionedHypergraph>
   MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE

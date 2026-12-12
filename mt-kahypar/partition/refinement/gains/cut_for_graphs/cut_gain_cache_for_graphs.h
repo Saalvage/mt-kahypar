@@ -137,6 +137,12 @@ class GraphCutGainCache {
     return _gain_cache[incident_weight_index(u, from)].load(std::memory_order_relaxed);
   }
 
+  MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
+  HyperedgeWeight isolatedBlockGain(const HypernodeID u, PartitionID from, PartitionID /*empty_block*/) const {
+    ASSERT(_is_initialized, "Gain cache is not initialized");
+    return penaltyTerm(u, from);
+  }
+
   template<typename PartitionedGraph>
   MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
   void recomputeInvalidTerms(const PartitionedGraph&,

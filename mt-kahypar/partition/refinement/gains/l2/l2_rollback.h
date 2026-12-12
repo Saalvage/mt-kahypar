@@ -51,6 +51,7 @@ namespace mt_kahypar {
 class L2Rollback {
  public:
   static constexpr bool supports_parallel_rollback = false;
+  static constexpr bool needs_sequential_rollback = true;
 
   /**
    * This class stores for a hyperedge and block the correponding data required to

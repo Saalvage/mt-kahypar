@@ -56,10 +56,10 @@ static void aggregateEdgeContributionForNode(const PartitionedHypergraph& partit
     for (const PartitionID& to : partitioned_hg.connectivitySet(he)) {
         const HypernodeID to_pin_count = partitioned_hg.pinCountInPart(he, to);
         if (to_pin_count == edge_size - 1) {
-            benefit_aggregator[to] -= partitioned_hg.edgeWeight(he);
+            benefit_aggregator[to] -= edge_weight;
         }
         // if (pin_count != 0) // Always true
-        benefit_aggregator[to] -= partitioned_hg.edgeWeight(he);
+        benefit_aggregator[to] -= edge_weight;
     }
 }
 

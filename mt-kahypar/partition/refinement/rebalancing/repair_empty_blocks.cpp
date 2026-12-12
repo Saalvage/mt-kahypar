@@ -97,7 +97,7 @@ template <typename GraphAndGainTypes>
 void RepairEmptyBlocks<GraphAndGainTypes>::computeBestMovesBlockIndependent(PartitionedHypergraph& phg) {
   ALWAYS_ASSERT(GainComputation::is_independent_of_block);
   if constexpr (GainComputation::is_independent_of_block) {  // needed to access GainComputation::computeIsolatedBlockGain
-    const bool gain_cache_initialized = false;//_gain_cache.isInitialized();
+    const bool gain_cache_initialized = _gain_cache.isInitialized();
 
     tbb::enumerable_thread_specific<vec<Move>> local_best_move_for_part(_empty_parts.size(), Move{});
     _global_best_move_for_part.clear();
@@ -129,8 +129,8 @@ void RepairEmptyBlocks<GraphAndGainTypes>::computeBestMovesBlockIndependent(Part
       // In case of independent blocks, we only need to compute the isolated block gain,
       // which is equal to the gain for any empty target block.
       Gain isolated_block_gain = gain_cache_initialized ?
-        _gain_cache.penaltyTerm(hn, from) : GainComputation::computeIsolatedBlockGain(phg, hn);
-      ASSERT(!gain_cache_initialized || _gain_cache.penaltyTerm(hn, from) == GainComputation::computeIsolatedBlockGain(phg, hn));
+        _gain_cache.isolatedBlockGain(hn, from, _empty_parts[0]) : GainComputation::computeIsolatedBlockGain(phg, hn);
+      ASSERT(!gain_cache_initialized || _gain_cache.isolatedBlockGain(hn, from, _empty_parts[0]) == GainComputation::computeIsolatedBlockGain(phg, hn));
 
       Move current_move{from, _empty_parts[0], hn, isolated_block_gain};
       insert_move_into_list(current_move, local_best_move_for_part.local());

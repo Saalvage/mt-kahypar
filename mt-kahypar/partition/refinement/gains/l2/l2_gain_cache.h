@@ -38,6 +38,7 @@
 #include "mt-kahypar/utils/range.h"
 #include "mt-kahypar/utils/quadratic_delta.h"
 #include "mt-kahypar/partition/context.h"
+#include "mt-kahypar/utils/approx_equal.h"
 
 namespace mt_kahypar {
 
@@ -67,7 +68,7 @@ class L2GainCache {
   static constexpr GainPolicy TYPE = GainPolicy::l2;
   static constexpr bool requires_notification_before_update = false;
   static constexpr bool initializes_gain_cache_entry_after_batch_uncontractions = false;
-  static constexpr bool invalidates_entries = true; // TODO: ?
+  static constexpr bool invalidates_entries = true;
   static constexpr bool requires_bottleneck_change = false;
 
   L2GainCache() :
@@ -136,9 +137,11 @@ class L2GainCache {
     return quadratic_delta((*_edge_weight_sum_per_partition)[from].load(std::memory_order_relaxed), _gain_cache[penalty_index(u)].load(std::memory_order_relaxed));
   }
 
-  template<typename PartitionedHypergraph>
   MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
-  void recomputeAll(const PartitionedHypergraph& partitioned_hg);
+  HyperedgeWeight isolatedBlockGain(const HypernodeID u, PartitionID from, PartitionID empty_block) const {
+    ASSERT(_is_initialized, "Gain cache is not initialized");
+    return -gain(u, from, empty_block);
+  }
 
   template<typename PartitionedHypergraph>
   MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
@@ -166,8 +169,7 @@ class L2GainCache {
     recomputePenaltyWeight(partitioned_hg, u), std::memory_order_relaxed);
 
     for (PartitionID p = 0; p < _k; ++p) {
-      _gain_cache[benefit_index(u, p)].store(
-      recomputeBenefitWeight(partitioned_hg, u, p), std::memory_order_relaxed);
+      ASSERT((ApproxEqual{_gain_cache[benefit_index(u, p)].load(std::memory_order_relaxed), recomputeBenefitWeight(partitioned_hg, u, p)}));
     }
   }
 

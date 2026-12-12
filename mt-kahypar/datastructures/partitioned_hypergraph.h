@@ -943,27 +943,27 @@ class PartitionedHypergraph {
   }
 
   bool checkPerPartMetricContributionConsistency() const {
-    if (_part_metric_contribution.empty()) {
-      return true;
+    if ( _part_metric_contribution.empty() ) {
+      return false;
     }
 
-	vec<HyperedgeWeight> recomputed(_k);
-  for (HyperedgeID he = 0; he < initialNumEdges(); ++he) {
-    if (edgeIsEnabled(he) && connectivity(he) > 1) {
-      for (const PartitionID part : connectivitySet(he)) {
-        recomputed[static_cast<std::size_t>(part)] += edgeWeight(he);
+	  vec<HyperedgeWeight> recomputed(_k);
+    for (HyperedgeID he = 0; he < initialNumEdges(); ++he) {
+      if (edgeIsEnabled(he) && connectivity(he) > 1) {
+        for (const PartitionID part : connectivitySet(he)) {
+          recomputed[static_cast<std::size_t>(part)] += edgeWeight(he);
+        }
       }
     }
-  }
 
-	for (PartitionID part = 0; part < _k; ++part) {
-		if (recomputed[part] != partSumCutEdgeWeight(part)) {
-			LOG << "Part " << part << ": "
-				<< "Expected:" << V(recomputed[part]) << ", "
-				<< "Actual:" << V(partSumCutEdgeWeight(part));
-			return false;
-		}
-	}
+	  for (PartitionID part = 0; part < _k; ++part) {
+		  if (recomputed[part] != partSumCutEdgeWeight(part)) {
+			  LOG << "Part " << part << ": "
+				  << "Expected:" << V(recomputed[part]) << ", "
+				  << "Actual:" << V(partSumCutEdgeWeight(part));
+			  return false;
+		  }
+	  }
     return true;
   }
 
