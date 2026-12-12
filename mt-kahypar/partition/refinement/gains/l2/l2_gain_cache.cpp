@@ -70,7 +70,9 @@ void L2GainCache::initializeGainCache(const PartitionedHypergraph& partitioned_h
     "Gain cache was already initialized for a different k" << V(_k) << V(partitioned_hg.k()));
     allocateGainTable(partitioned_hg.topLevelNumNodes(), partitioned_hg.k());
 
-    _edge_weight_sum_per_partition = &partitioned_hg.partSumCutEdgeWeights();
+    if constexpr (requires { partitioned_hg.partSumCutEdgeWeights(); }) {
+        _edge_weight_sum_per_partition = &partitioned_hg.partSumCutEdgeWeights();
+    }
 
     tbb::enumerable_thread_specific<vec<Gain>> ets_mtb(_k, 0);
     tbb::concurrent_vector<HypernodeID> high_degree_vertices;
