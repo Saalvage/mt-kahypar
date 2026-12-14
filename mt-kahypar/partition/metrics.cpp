@@ -258,6 +258,8 @@ HyperedgeWeight contribution(const PartitionedHypergraph& hg,
     case Objective::cut: return contribution<Objective::soed>(hg, he);
     case Objective::km1: return contribution<Objective::km1>(hg, he);
     case Objective::soed: return contribution<Objective::soed>(hg, he);
+    case Objective::l2: return contribution<Objective::soed>(hg, he);
+    case Objective::bottleneck: return contribution<Objective::soed>(hg, he);
     case Objective::steiner_tree: return contribution<Objective::steiner_tree>(hg, he);
     default: throw InvalidParameterException("Unknown Objective");
   }
