@@ -24,7 +24,7 @@
  * SOFTWARE.
  ******************************************************************************/
 
-#include "mt-kahypar/partition/refinement/gains/l2/l2_gain_cache.h"
+#include "mt-kahypar/partition/refinement/gains/block_cut_gain_cache_base.h"
 
 #include <tbb/parallel_for.h>
 #include <tbb/enumerable_thread_specific.h>
@@ -64,14 +64,14 @@ static void aggregateEdgeContributionForNode(const PartitionedHypergraph& partit
 }
 
 template<typename PartitionedHypergraph>
-void L2GainCache::initializeGainCache(const PartitionedHypergraph& partitioned_hg) {
+void BlockCutGainCacheBase::initializeGainCache(const PartitionedHypergraph& partitioned_hg) {
     ASSERT(!_is_initialized, "Gain cache is already initialized");
     ASSERT(_k <= 0 || _k >= partitioned_hg.k(),
     "Gain cache was already initialized for a different k" << V(_k) << V(partitioned_hg.k()));
     allocateGainTable(partitioned_hg.topLevelNumNodes(), partitioned_hg.k());
 
     if constexpr (requires { partitioned_hg.partSumCutEdgeWeights(); }) {
-        _edge_weight_sum_per_partition = &partitioned_hg.partSumCutEdgeWeights();
+        _block_cuts = &partitioned_hg.partSumCutEdgeWeights();
     }
 
     tbb::enumerable_thread_specific<vec<Gain>> ets_mtb(_k, 0);
@@ -127,7 +127,7 @@ void L2GainCache::initializeGainCache(const PartitionedHypergraph& partitioned_h
     _is_initialized = true;
 }
 
-bool L2GainCache::triggersDeltaGainUpdate(const SynchronizedEdgeUpdate& sync_update) {
+bool BlockCutGainCacheBase::triggersDeltaGainUpdate(const SynchronizedEdgeUpdate& sync_update) {
     return sync_update.pin_count_in_from_part_after == 0 ||
         sync_update.pin_count_in_from_part_after == 1 ||
         sync_update.pin_count_in_to_part_after == 1 ||
@@ -140,7 +140,7 @@ bool L2GainCache::triggersDeltaGainUpdate(const SynchronizedEdgeUpdate& sync_upd
 
 
 template<typename PartitionedHypergraph>
-void L2GainCache::deltaGainUpdate(const PartitionedHypergraph& partitioned_hg,
+void BlockCutGainCacheBase::deltaGainUpdate(const PartitionedHypergraph& partitioned_hg,
                                    const SynchronizedEdgeUpdate& sync_update) {
     ASSERT(_is_initialized, "Gain cache is not initialized");
     ASSERT(sync_update.moved_node != kInvalidHypernode);
@@ -215,7 +215,7 @@ void L2GainCache::deltaGainUpdate(const PartitionedHypergraph& partitioned_hg,
 }
 
 template<typename PartitionedHypergraph>
-void L2GainCache::uncontractUpdateAfterRestore(const PartitionedHypergraph& partitioned_hg,
+void BlockCutGainCacheBase::uncontractUpdateAfterRestore(const PartitionedHypergraph& partitioned_hg,
                                                 const HypernodeID u,
                                                 const HypernodeID v,
                                                 const HyperedgeID he,
@@ -229,7 +229,7 @@ void L2GainCache::uncontractUpdateAfterRestore(const PartitionedHypergraph& part
 }
 
 template<typename PartitionedHypergraph>
-void L2GainCache::uncontractUpdateAfterReplacement(const PartitionedHypergraph& partitioned_hg,
+void BlockCutGainCacheBase::uncontractUpdateAfterReplacement(const PartitionedHypergraph& partitioned_hg,
                                                     const HypernodeID u,
                                                     const HypernodeID v,
                                                     const HyperedgeID he) {
@@ -241,7 +241,7 @@ void L2GainCache::uncontractUpdateAfterReplacement(const PartitionedHypergraph& 
 }
 
 template<typename PartitionedHypergraph>
-void L2GainCache::initializeGainCacheEntryForNode(const PartitionedHypergraph& partitioned_hg,
+void BlockCutGainCacheBase::initializeGainCacheEntryForNode(const PartitionedHypergraph& partitioned_hg,
                                                    const HypernodeID u,
                                                    vec<Gain>& benefit_aggregator) {
     const PartitionID block_of_u = partitioned_hg.partID(u);
@@ -260,27 +260,27 @@ void L2GainCache::initializeGainCacheEntryForNode(const PartitionedHypergraph& p
 
 
 namespace {
-#define L2_INITIALIZE_GAIN_CACHE(X) void L2GainCache::initializeGainCache(const X&)
-#define L2_DELTA_GAIN_UPDATE(X) void L2GainCache::deltaGainUpdate(const X&,                     \
+#define BLOCK_CUT_INITIALIZE_GAIN_CACHE(X) void BlockCutGainCacheBase::initializeGainCache(const X&)
+#define BLOCK_CUT_DELTA_GAIN_UPDATE(X) void BlockCutGainCacheBase::deltaGainUpdate(const X&,                     \
                                                                     const SynchronizedEdgeUpdate&)
-#define L2_RESTORE_UPDATE(X) void L2GainCache::uncontractUpdateAfterRestore(const X&,          \
+#define BLOCK_CUT_RESTORE_UPDATE(X) void BlockCutGainCacheBase::uncontractUpdateAfterRestore(const X&,          \
                                                                               const HypernodeID, \
                                                                               const HypernodeID, \
                                                                               const HyperedgeID, \
                                                                               const HypernodeID)
-#define L2_REPLACEMENT_UPDATE(X) void L2GainCache::uncontractUpdateAfterReplacement(const X&,            \
+#define BLOCK_CUT_REPLACEMENT_UPDATE(X) void BlockCutGainCacheBase::uncontractUpdateAfterReplacement(const X&,            \
                                                                                       const HypernodeID,   \
                                                                                       const HypernodeID,   \
                                                                                       const HyperedgeID)
-#define L2_INIT_GAIN_CACHE_ENTRY(X) void L2GainCache::initializeGainCacheEntryForNode(const X&,           \
+#define BLOCK_CUT_INIT_GAIN_CACHE_ENTRY(X) void BlockCutGainCacheBase::initializeGainCacheEntryForNode(const X&,           \
                                                                                         const HypernodeID,  \
                                                                                         vec<Gain>&)
 }
 
-INSTANTIATE_FUNC_WITH_PARTITIONED_HG(L2_INITIALIZE_GAIN_CACHE)
-INSTANTIATE_FUNC_WITH_PARTITIONED_HG(L2_DELTA_GAIN_UPDATE)
-INSTANTIATE_FUNC_WITH_PARTITIONED_HG(L2_RESTORE_UPDATE)
-INSTANTIATE_FUNC_WITH_PARTITIONED_HG(L2_REPLACEMENT_UPDATE)
-INSTANTIATE_FUNC_WITH_PARTITIONED_HG(L2_INIT_GAIN_CACHE_ENTRY)
+INSTANTIATE_FUNC_WITH_PARTITIONED_HG(BLOCK_CUT_INITIALIZE_GAIN_CACHE)
+INSTANTIATE_FUNC_WITH_PARTITIONED_HG(BLOCK_CUT_DELTA_GAIN_UPDATE)
+INSTANTIATE_FUNC_WITH_PARTITIONED_HG(BLOCK_CUT_RESTORE_UPDATE)
+INSTANTIATE_FUNC_WITH_PARTITIONED_HG(BLOCK_CUT_REPLACEMENT_UPDATE)
+INSTANTIATE_FUNC_WITH_PARTITIONED_HG(BLOCK_CUT_INIT_GAIN_CACHE_ENTRY)
 
 }  // namespace mt_kahypar

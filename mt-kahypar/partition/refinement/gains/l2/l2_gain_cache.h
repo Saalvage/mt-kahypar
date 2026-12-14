@@ -26,107 +26,21 @@
 
 #pragma once
 
-#include "kahypar-resources/meta/policy_registry.h"
-
 #include "mt-kahypar/partition/context_enum_classes.h"
 #include "mt-kahypar/datastructures/hypergraph_common.h"
-#include "mt-kahypar/datastructures/synchronized_edge_update.h"
-#include "mt-kahypar/datastructures/array.h"
-#include "mt-kahypar/datastructures/sparse_map.h"
-#include "mt-kahypar/parallel/atomic_wrapper.h"
 #include "mt-kahypar/macros.h"
-#include "mt-kahypar/utils/range.h"
+#include "mt-kahypar/partition/refinement/gains/block_cut_gain_cache_base.h"
 #include "mt-kahypar/utils/quadratic_delta.h"
-#include "mt-kahypar/partition/context.h"
-#include "mt-kahypar/utils/approx_equal.h"
 
 namespace mt_kahypar {
 
-/**
- * The gain cache stores the gain values for all possible node moves for the cut metric.
- *
- * For a weighted hypergraph H = (V,E,c,w), the cut metric is defined as follows
- * connectivity(H) := \sum_{e \in cut(E)} w(e).
- *
- * The gain of moving a node u from its current block V_i to a target block V_j can be expressed as follows
- * g(u, V_j) := g(u, V_j) := w({ e \in I(u) | pin_count(e, V_j) = |e| - 1 }) - w({ e \in I(u) | pin_count(e, V_i) = |e| }).
- * Moving node u from V_i to V_j, removes all nets e \in I(u) from the cut where pin_cout(e, V_j) = |e| - 1,
- * but makes it a cut hyperedge if pin_count(e, V_i) = |e|.
- *
- * We call the first term in the equation the benefit term b(u, V_j) and the second the penalty term p(u).
- * Our gain cache stores and maintains these entries for each node and block.
- * Thus, the gain cache stores k + 1 entries per node.
-*/
-class L2GainCache {
-
-  static constexpr HyperedgeID HIGH_DEGREE_THRESHOLD = ID(100000);
-
-  using AdjacentBlocksIterator = IntegerIterator<PartitionID>;
+class L2GainCache : public BlockCutGainCacheBase {
 
  public:
-
   static constexpr GainPolicy TYPE = GainPolicy::l2;
-  static constexpr bool requires_notification_before_update = false;
-  static constexpr bool initializes_gain_cache_entry_after_batch_uncontractions = false;
-  static constexpr bool invalidates_entries = true;
   static constexpr bool requires_bottleneck_change = false;
 
-  L2GainCache() :
-    _is_initialized(false),
-    _k(kInvalidPartition),
-    _current_k(kInvalidPartition),
-    _gain_cache() { }
-
-  L2GainCache(const Context&) :
-    _is_initialized(false),
-    _k(kInvalidPartition),
-    _current_k(kInvalidPartition),
-    _gain_cache() { }
-
-  L2GainCache(const L2GainCache&) = delete;
-  L2GainCache & operator= (const L2GainCache &) = delete;
-
-  L2GainCache(L2GainCache&& other) = default;
-  L2GainCache & operator= (L2GainCache&& other) = default;
-
-  // ####################### Initialization #######################
-
-  bool isInitialized() const {
-    return _is_initialized;
-  }
-
-  void reset(HypernodeID /*num_nodes*/, const bool run_parallel = true) {
-    unused(run_parallel);
-    _is_initialized = false;
-  }
-
-  size_t size() const {
-    return _gain_cache.size();
-  }
-
-  // ! Initializes all gain cache entries
-  template<typename PartitionedHypergraph>
-  void initializeGainCache(const PartitionedHypergraph& partitioned_hg);
-
-  template<typename PartitionedHypergraph>
-  MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
-  void initializeGainCacheEntryForNode(const PartitionedHypergraph&,
-                                       const HypernodeID&) {
-    // Do nothing
-  }
-
-  // ! Returns whether the block is adjacent to the node
-  bool blockIsAdjacent(const HypernodeID, const PartitionID) const {
-    return true;
-  }
-
-  IteratorRange<AdjacentBlocksIterator> adjacentBlocks(const HypernodeID) const {
-    // We do not maintain the adjacent blocks of a node in this gain cache.
-    // We therefore return an iterator over all blocks here
-    return integer_range(_current_k);
-  }
-
-  // ####################### Gain Computation #######################
+  using BlockCutGainCacheBase::BlockCutGainCacheBase;
 
   // ! Returns the penalty term of node u.
   // ! More formally, p(u) := (w(I(u)) - w({ e \in I(u) | pin_count(e, V_i) = |e| })
@@ -134,7 +48,7 @@ class L2GainCache {
   HyperedgeWeight penaltyTerm(const HypernodeID u,
                               const PartitionID from) const {
     ASSERT(_is_initialized, "Gain cache is not initialized");
-    return quadratic_delta((*_edge_weight_sum_per_partition)[from].load(std::memory_order_relaxed), _gain_cache[penalty_index(u)].load(std::memory_order_relaxed));
+    return quadratic_delta(blockCut(from), penaltyWeight(u));
   }
 
   MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
@@ -143,42 +57,12 @@ class L2GainCache {
     return -gain(u, from, empty_block);
   }
 
-  template<typename PartitionedHypergraph>
-  MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
-  void verifyAll(const PartitionedHypergraph& partitioned_hg) {
-    ASSERT(_is_initialized, "Gain cache is not initialized");
-    for (HypernodeID u = 0; u < partitioned_hg.initialNumNodes(); ++u) {
-      if (partitioned_hg.nodeIsEnabled(u)) {
-        ASSERT(_gain_cache[penalty_index(u)].load(std::memory_order_relaxed) == recomputePenaltyWeight(partitioned_hg, u),
-          V(u) << V(_gain_cache[penalty_index(u)].load(std::memory_order_relaxed)) << V(recomputePenaltyWeight(partitioned_hg, u)));
-        for (PartitionID to = 0; to < _k; ++to) {
-          ASSERT(_gain_cache[benefit_index(u, to)].load(std::memory_order_relaxed) == recomputeBenefitWeight(partitioned_hg, u, to),
-            V(u) << V(to) << V(_gain_cache[benefit_index(u, to)].load(std::memory_order_relaxed)) << V(recomputeBenefitWeight(partitioned_hg, u, to)));
-        }
-      }
-    }
-  }
-
-  // ! Recomputes the penalty term entry in the gain cache
-  template<typename PartitionedHypergraph>
-  MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
-  void recomputeInvalidTerms(const PartitionedHypergraph& partitioned_hg,
-                             const HypernodeID u) {
-    ASSERT(_is_initialized, "Gain cache is not initialized");
-    _gain_cache[penalty_index(u)].store(
-    recomputePenaltyWeight(partitioned_hg, u), std::memory_order_relaxed);
-
-    for (PartitionID p = 0; p < _k; ++p) {
-      ASSERT((ApproxEqual{_gain_cache[benefit_index(u, p)].load(std::memory_order_relaxed), recomputeBenefitWeight(partitioned_hg, u, p)}));
-    }
-  }
-
   // ! Returns the benefit term for moving node u to block to.
   // ! More formally, b(u, V_j) := w({ e \in I(u) | pin_count(e, V_j) = |e| - 1 })
   MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
   HyperedgeWeight benefitTerm(const HypernodeID u, const PartitionID to) const {
     ASSERT(_is_initialized, "Gain cache is not initialized");
-    return -quadratic_delta((*_edge_weight_sum_per_partition)[to].load(std::memory_order_relaxed), _gain_cache[benefit_index(u, to)].load(std::memory_order_relaxed));
+    return -quadratic_delta(blockCut(to), benefitWeight(u, to));
   }
 
   // ! Returns the gain of moving node u from its current block to a target block V_j.
@@ -189,93 +73,6 @@ class L2GainCache {
                        const PartitionID to ) const {
     ASSERT(_is_initialized, "Gain cache is not initialized");
     return benefitTerm(u, to) - penaltyTerm(u, from);
-  }
-
-  // ####################### Delta Gain Update #######################
-
-  // ! This function returns true if the corresponding syncronized edge update triggers
-  // ! a gain cache update.
-  static bool triggersDeltaGainUpdate(const SynchronizedEdgeUpdate& sync_update);
-
-  // ! The partitioned (hyper)graph call this function when its updates its internal
-  // ! data structures before calling the delta gain update function. The partitioned
-  // ! (hyper)graph holds a lock for the corresponding (hyper)edge when calling this
-  // ! function. Thus, it is guaranteed that no other thread will modify the hyperedge.
-  template<typename PartitionedHypergraph>
-  void notifyBeforeDeltaGainUpdate(const PartitionedHypergraph&, const SynchronizedEdgeUpdate&) {
-    // Do nothing
-  }
-
-  // ! This functions implements the delta gain updates for the cut metric.
-  // ! When moving a node from its current block from to a target block to, we iterate
-  // ! over its incident hyperedges and update their pin count values. After each pin count
-  // ! update, we call this function to update the gain cache to changes associated with
-  // ! corresponding hyperedge.
-  template<typename PartitionedHypergraph>
-  void deltaGainUpdate(const PartitionedHypergraph& partitioned_hg,
-                       const SynchronizedEdgeUpdate& sync_update);
-
-  // ####################### Uncontraction #######################
-
-  // ! This function implements the gain cache update after an uncontraction that restores node v in
-  // ! hyperedge he. After the uncontraction node u and v are contained in hyperedge he.
-  template<typename PartitionedHypergraph>
-  void uncontractUpdateAfterRestore(const PartitionedHypergraph& partitioned_hg,
-                                    const HypernodeID u,
-                                    const HypernodeID v,
-                                    const HyperedgeID he,
-                                    const HypernodeID pin_count_in_part_after);
-
-  // ! This function implements the gain cache update after an uncontraction that replaces u with v in
-  // ! hyperedge he. After the uncontraction only node v is contained in hyperedge he.
-  template<typename PartitionedHypergraph>
-  void uncontractUpdateAfterReplacement(const PartitionedHypergraph& partitioned_hg,
-                                        const HypernodeID u,
-                                        const HypernodeID v,
-                                        const HyperedgeID he);
-
-  // ! This function is called after restoring a single-pin hyperedge. The function assumes that
-  // ! u is the only pin of the corresponding hyperedge, while block_of_u is its corresponding block ID.
-  void restoreSinglePinHyperedge(const HypernodeID,
-                                 const PartitionID,
-                                 const HyperedgeWeight) {
-    // Do nothing here
-  }
-
-  // ! This function is called after restoring a net that became identical to another due to a contraction.
-  template<typename PartitionedHypergraph>
-  void restoreIdenticalHyperedge(const PartitionedHypergraph&,
-                                 const HyperedgeID) {
-    // Do nothing
-  }
-
-  // ! Notifies the gain cache that all uncontractions of the current batch are completed.
-  void batchUncontractionsCompleted() {
-    // Do nothing
-  }
-
-  // ####################### Only for Testing #######################
-
-  template<typename PartitionedHypergraph>
-  MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
-  HyperedgeWeight recomputePenaltyWeight(const PartitionedHypergraph& partitioned_hg,
-                                       const HypernodeID u) const {
-    ASSERT(_is_initialized, "Gain cache is not initialized");
-    const PartitionID block_of_u = partitioned_hg.partID(u);
-    HyperedgeWeight penalty = 0;
-    for (HyperedgeID e : partitioned_hg.incidentEdges(u)) {
-      const HypernodeID edge_size = partitioned_hg.edgeSize(e);
-      if (edge_size == 1) {
-        continue;
-      }
-      const HypernodeID pin_count = partitioned_hg.pinCountInPart(e, block_of_u);
-      if (pin_count == edge_size) {
-        penalty += partitioned_hg.edgeWeight(e);
-      } else if (pin_count == 1) {
-        penalty -= partitioned_hg.edgeWeight(e);
-      }
-    }
-    return penalty;
   }
 
   template<typename PartitionedHypergraph>
@@ -288,177 +85,33 @@ class L2GainCache {
 
   template<typename PartitionedHypergraph>
   MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
-  HyperedgeWeight recomputeBenefitWeight(const PartitionedHypergraph& partitioned_hg,
-                                       const HypernodeID u,
-                                       const PartitionID to) const {
-    HyperedgeWeight benefit = 0;
-    for (HyperedgeID e : partitioned_hg.incidentEdges(u)) {
-      const HypernodeID edge_size = partitioned_hg.edgeSize(e);
-      if (edge_size == 1) {
-        continue;
-      }
-      const HypernodeID pin_count = partitioned_hg.pinCountInPart(e, to);
-      if (pin_count == edge_size - 1) {
-        benefit -= partitioned_hg.edgeWeight(e);
-      } else if (pin_count == 0) {
-        benefit += partitioned_hg.edgeWeight(e);
-      }
-    }
-    return benefit;
-  }
-
-  template<typename PartitionedHypergraph>
-  MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
   HyperedgeWeight recomputeBenefitTerm(const PartitionedHypergraph& partitioned_hg,
                                        const HypernodeID u,
                                        const PartitionID to) const {
     return -quadratic_delta(partitioned_hg.partSumCutEdgeWeight(to),
       recomputeBenefitWeight(partitioned_hg, u, to));
   }
-
-  void changeNumberOfBlocks(const PartitionID new_k) {
-    ASSERT(new_k <= _k);
-    _current_k = new_k;
-  }
-
-  template<typename PartitionedHypergraph>
-  bool verifyTrackedAdjacentBlocksOfNodes(const PartitionedHypergraph&) const {
-    // Gain cache does not track adjacent blocks of node
-    return true;
-  }
-
- private:
-  friend class DeltaL2GainCache;
-
-  MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
-  size_t penalty_index(const HypernodeID u) const {
-    return size_t(u) * ( _k + 1 );
-  }
-
-  MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
-  size_t benefit_index(const HypernodeID u, const PartitionID p) const {
-    return size_t(u) * ( _k + 1 )  + p + 1;
-  }
-
-  // ! Allocates the memory required to store the gain cache
-  void allocateGainTable(const HypernodeID num_nodes,
-                         const PartitionID k) {
-    if (_gain_cache.size() == 0 && k != kInvalidPartition) {
-      _k = k;
-      _current_k = k;
-      _gain_cache.resize(
-        "Refinement", "gain_cache", num_nodes * size_t(_k + 1), true);
-    }
-  }
-
-  // ! Initializes the benefit and penalty terms for a node u
-  template<typename PartitionedHypergraph>
-  MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
-  void initializeGainCacheEntryForNode(const PartitionedHypergraph& partitioned_hg,
-                                       const HypernodeID u,
-                                       vec<Gain>& benefit_aggregator);
-
-  bool nodeGainAssertions(const HypernodeID u, const PartitionID p) const {
-    if ( p == kInvalidPartition || p >= _k ) {
-      LOG << "Invalid block ID (Node" << u << "is part of block" << p
-          << ", but valid block IDs must be in the range [ 0," << _k << "])";
-      return false;
-    }
-    if ( benefit_index(u, p) >= _gain_cache.size() ) {
-      LOG << "Access to gain cache would result in an out-of-bounds access ("
-          << "Benefit Index =" << benefit_index(u, p)
-          << ", Gain Cache Size =" << _gain_cache.size() << ")";
-      return false;
-    }
-    return true;
-  }
-
-
-  // ! Indicate whether or not the gain cache is initialized
-  bool _is_initialized;
-
-  // ! Number of blocks
-  PartitionID _k;
-  PartitionID _current_k;
-
-  // ! Array of size |V| * (k + 1), which stores the benefit and penalty terms of each node.
-  ds::Array< CAtomic<HyperedgeWeight> > _gain_cache;
-
-  const vec<CAtomic<HyperedgeWeight>>* _edge_weight_sum_per_partition;
 };
 
-/**
- * In our FM algorithm, the different local searches perform nodes moves locally not visible for other
- * threads. The delta gain cache stores these local changes relative to the shared
- * gain cache. For example, the penalty term can be computed as follows
- * p'(u) := p(u) + Δp(u)
- * where p(u) is the penalty term stored in the shared gain cache and Δp(u) is the penalty term stored in
- * the delta gain cache after performing some moves locally. To maintain Δp(u) and Δb(u,V_j), we use a hash
- * table that only stores entries affected by a gain cache update.
-*/
-class DeltaL2GainCache {
-
-  using AdjacentBlocksIterator = typename L2GainCache::AdjacentBlocksIterator;
+class DeltaL2GainCache : public BlockCutDeltaGainCacheBase {
 
  public:
-  static constexpr bool requires_connectivity_set = false;
-
   DeltaL2GainCache(const L2GainCache& gain_cache) :
-    _gain_cache(gain_cache),
-    _gain_cache_delta() { }
-
-  // ####################### Initialize & Reset #######################
-
-  template <typename DeltaPartitionedHypergraph>
-  void initialize(const DeltaPartitionedHypergraph& dphg, const size_t size) {
-    _gain_cache_delta.initialize(size);
-    _delta_edge_weight_sum_per_partition = &dphg.partSumCutEdgeWeightDeltas();
-  }
-
-  void clear() {
-    _gain_cache_delta.clear();
-  }
-
-  void dropMemory() {
-    _gain_cache_delta.freeInternalData();
-  }
-
-  size_t size_in_bytes() const {
-    return _gain_cache_delta.size_in_bytes();
-  }
-
-  // ####################### Gain Computation #######################
-
-  // ! Returns whether the block is adjacent to the node
-  bool blockIsAdjacent(const HypernodeID hn, const PartitionID block) const {
-    return _gain_cache.blockIsAdjacent(hn, block);
-  }
-
-  // ! Returns an iterator over the adjacent blocks of a node
-  IteratorRange<AdjacentBlocksIterator> adjacentBlocks(const HypernodeID hn) const {
-    return _gain_cache.adjacentBlocks(hn);
-  }
+    BlockCutDeltaGainCacheBase(gain_cache) { }
 
   // ! Returns the penalty term of node u.
   // ! More formally, p(u) := (w(I(u)) - w({ e \in I(u) | pin_count(e, V_i) = |e| })
   MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
   HyperedgeWeight penaltyTerm(const HypernodeID u,
                               const PartitionID from) const {
-    const HyperedgeWeight* penalty_delta =
-      _gain_cache_delta.get_if_contained(_gain_cache.penalty_index(u));
-    return quadratic_delta((*_gain_cache._edge_weight_sum_per_partition)[from].load(std::memory_order_relaxed) + (*_delta_edge_weight_sum_per_partition)[from],
-        _gain_cache._gain_cache[_gain_cache.penalty_index(u)].load(std::memory_order_relaxed) + ( penalty_delta ? *penalty_delta : 0 ));
+    return quadratic_delta(blockCut(from), penaltyWeight(u));
   }
 
   // ! Returns the benefit term for moving node u to block to.
   // ! More formally, b(u, V_j) := w({ e \in I(u) | pin_count(e, V_j) = |e| - 1 })
   MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
   HyperedgeWeight benefitTerm(const HypernodeID u, const PartitionID to) const {
-    ASSERT(to != kInvalidPartition && to < _gain_cache._k);
-    const HyperedgeWeight* benefit_delta =
-      _gain_cache_delta.get_if_contained(_gain_cache.benefit_index(u, to));
-    return -quadratic_delta((*_gain_cache._edge_weight_sum_per_partition)[to].load(std::memory_order_relaxed) + (*_delta_edge_weight_sum_per_partition)[to],
-        _gain_cache._gain_cache[_gain_cache.benefit_index(u, to)].load(std::memory_order_relaxed) + ( benefit_delta ? *benefit_delta : 0 ));
+    return -quadratic_delta(blockCut(to), benefitWeight(u, to));
   }
 
   // ! Returns the gain of moving node u from its current block to a target block V_j.
@@ -469,91 +122,6 @@ class DeltaL2GainCache {
                        const PartitionID to ) const {
     return benefitTerm(u, to) - penaltyTerm(u, from);
   }
-
- // ####################### Delta Gain Update #######################
-
-  template<typename PartitionedHypergraph>
-  MT_KAHYPAR_ATTRIBUTE_ALWAYS_INLINE
-  void deltaGainUpdate(const PartitionedHypergraph& partitioned_hg,
-                       const SynchronizedEdgeUpdate& sync_update) {
-    ASSERT(sync_update.moved_node != kInvalidHypernode);
-
-    const HypernodeID edge_size = sync_update.edge_size;
-    if (edge_size == 1) {
-        return;
-    }
-
-    const HyperedgeID he = sync_update.he;
-    const PartitionID from = sync_update.from;
-    const PartitionID to = sync_update.to;
-    const HyperedgeWeight edge_weight = sync_update.edge_weight;
-    const HypernodeID pin_count_in_from_part_after = sync_update.pin_count_in_from_part_after;
-    const HypernodeID pin_count_in_to_part_after = sync_update.pin_count_in_to_part_after;
-
-    if (pin_count_in_from_part_after == 1) {
-        for (const HypernodeID& u : partitioned_hg.pins(he)) {
-            if (partitioned_hg.partID(u) == from) {
-                _gain_cache_delta[_gain_cache.penalty_index(u)] -= edge_weight;
-            }
-        }
-    } else if (pin_count_in_from_part_after == 0) {
-        _gain_cache_delta[_gain_cache.penalty_index(sync_update.moved_node)] += edge_weight;
-        for (const HypernodeID& u : partitioned_hg.pins(he)) {
-            _gain_cache_delta[_gain_cache.benefit_index(u, from)] += edge_weight;
-        }
-    }
-
-    if (pin_count_in_to_part_after == 1) {
-        _gain_cache_delta[_gain_cache.penalty_index(sync_update.moved_node)] -= edge_weight;
-        for (const HypernodeID& u : partitioned_hg.pins(he)) {
-            _gain_cache_delta[_gain_cache.benefit_index(u, to)] -= edge_weight;
-        }
-    } else if (pin_count_in_to_part_after == 2) {
-        for (const HypernodeID& u : partitioned_hg.pins(he)) {
-            if (partitioned_hg.partID(u) == to && u != sync_update.moved_node) {
-                _gain_cache_delta[_gain_cache.penalty_index(u)] += edge_weight;
-            }
-        }
-    }
-
-    if (pin_count_in_from_part_after == edge_size - 1) {
-        for (const HypernodeID& u : partitioned_hg.pins(he)) {
-            _gain_cache_delta[_gain_cache.penalty_index(u)] -= edge_weight;
-            _gain_cache_delta[_gain_cache.benefit_index(u, from)] -= edge_weight;
-        }
-    } else if (pin_count_in_from_part_after == edge_size - 2) {
-        for (const HypernodeID& u : partitioned_hg.pins(he)) {
-            _gain_cache_delta[_gain_cache.benefit_index(u, from)] += edge_weight;
-        }
-    }
-
-    if (pin_count_in_to_part_after == edge_size) {
-        for (const HypernodeID& u : partitioned_hg.pins(he)) {
-          _gain_cache_delta[_gain_cache.penalty_index(u)] += edge_weight;
-          _gain_cache_delta[_gain_cache.benefit_index(u, to)] += edge_weight;
-        }
-    } else if (pin_count_in_to_part_after == edge_size - 1) {
-        for (const HypernodeID& u : partitioned_hg.pins(he)) {
-            _gain_cache_delta[_gain_cache.benefit_index(u, to)] -= edge_weight;
-        }
-    }
-  }
-
- // ####################### Miscellaneous #######################
-
-  void memoryConsumption(utils::MemoryTreeNode* parent) const {
-    ASSERT(parent);
-    utils::MemoryTreeNode* gain_cache_delta_node = parent->addChild("Delta Gain Cache");
-    gain_cache_delta_node->updateSize(size_in_bytes());
-  }
-
- private:
-  const L2GainCache& _gain_cache;
-
-  // ! Stores the delta of each locally touched gain cache entry
-  // ! relative to the gain cache in '_phg'
-  ds::DynamicFlatMap<size_t, HyperedgeWeight> _gain_cache_delta;
-  const vec< HyperedgeWeight >* _delta_edge_weight_sum_per_partition;
 };
 
 }  // namespace mt_kahypar

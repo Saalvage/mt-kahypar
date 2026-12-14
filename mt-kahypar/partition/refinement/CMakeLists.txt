@@ -40,11 +40,8 @@ set(SoedSources
 set(CutSources
         gains/cut/cut_gain_cache.cpp)
 
-set(BottleneckSources
-        gains/bottleneck/bottleneck_gain_cache.cpp)
-
-set(L2Sources
-        gains/l2/l2_gain_cache.cpp)
+set(BlockCutSources
+        gains/block_cut_gain_cache_base.cpp)
 
 set(CutGraphSources
         gains/cut_for_graphs/cut_gain_cache_for_graphs.cpp)
@@ -60,8 +57,7 @@ set(SteinerTreeGraphSources
 target_sources(MtKaHyPar-Sources INTERFACE ${RefinementSources})
 target_sources(MtKaHyPar-Sources INTERFACE ${Km1Sources})
 target_sources(MtKaHyPar-Sources INTERFACE ${CutSources})
-target_sources(MtKaHyPar-Sources INTERFACE ${BottleneckSources})
-target_sources(MtKaHyPar-Sources INTERFACE ${L2Sources})
+target_sources(MtKaHyPar-Sources INTERFACE ${BlockCutSources})
 
 if (KAHYPAR_ENABLE_DETERMINISTIC_FEATURES)
   target_sources(MtKaHyPar-Sources INTERFACE ${DeterministicRefinementSources})

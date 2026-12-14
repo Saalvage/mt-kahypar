@@ -176,7 +176,7 @@ TEST_F(AFlowRefinementScheduler, MovesTwoVerticesConcurrently) {
 
   MoveSequence sequence_1 { { MOVE(3, 0, 1) }, 1 };
   MoveSequence sequence_2 { { MOVE(5, 1, 0) }, 0 };
-  HypernodeWeight improvement_1 = 0, improvement_2 = 0;
+  HyperedgeWeight improvement_1 = 0, improvement_2 = 0;
   executeConcurrent([&] {
     improvement_1 = refiner.applyMoves(0, sequence_1);
     ASSERT_EQ(sequence_1.state, MoveSequenceState::SUCCESS);
@@ -201,7 +201,7 @@ TEST_F(AFlowRefinementScheduler, MovesTwoVerticesConcurrentlyWhereOneViolateBala
 
   MoveSequence sequence_1 { { MOVE(3, 0, 1) }, 1 };
   MoveSequence sequence_2 { { MOVE(1, 0, 1) }, 0 };
-  HypernodeWeight improvement_1 = 0, improvement_2 = 0;
+  HyperedgeWeight improvement_1 = 0, improvement_2 = 0;
   executeConcurrent([&] {
     improvement_1 = refiner.applyMoves(0, sequence_1);
   }, [&] {

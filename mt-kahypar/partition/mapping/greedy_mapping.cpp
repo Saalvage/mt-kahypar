@@ -66,7 +66,7 @@ HypernodeID get_node_with_minimum_weighted_degree(const ds::StaticGraph& graph,
                                                   const ds::Bitset& unassigned_processors,
                                                   HypernodeWeight required_weight) {
   vec<HypernodeID> min_nodes;
-  HyperedgeWeight min_weighted_degree = std::numeric_limits<HypernodeWeight>::max();
+  HyperedgeWeight min_weighted_degree = std::numeric_limits<HyperedgeWeight>::max();
   for ( const HypernodeID& hn : graph.nodes() ) {
     if (!unassigned_processors.isSet(hn)) continue;
     if (context.partition.use_individual_part_weights &&
