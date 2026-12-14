@@ -800,7 +800,7 @@ class PartitionedHypergraph {
               _part_metric_contribution.clear();
               _part_metric_contribution.resize(_k);
               auto cuts = computeBlockMetricContributions();
-              for (std::size_t i = 0; i < _k; ++i) {
+              for (PartitionID i = 0; i < _k; ++i) {
                 _part_metric_contribution[i].store(cuts[i], std::memory_order_relaxed);
               }
               ASSERT(checkPerPartMetricContributionConsistency());

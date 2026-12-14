@@ -116,6 +116,13 @@ mt_kahypar_hypergraph_t constructGraph(const mt_kahypar_hypergraph_type_t& type,
                                             vec<HyperedgeWeight>& edge_weight,
                                             vec<HypernodeWeight>& node_weight,
                                             const bool stable_construction) {
+  (void)num_nodes;
+  (void)num_edges;
+  (void)edges;
+  (void)edge_weight;
+  (void)node_weight;
+  (void)stable_construction;
+
   switch ( type ) {
     case STATIC_GRAPH:
       ENABLE_GRAPHS(
