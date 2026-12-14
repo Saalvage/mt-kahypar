@@ -52,6 +52,7 @@ class BottleneckRollback {
  public:
   static constexpr bool supports_parallel_rollback = false;
   static constexpr bool needs_sequential_rollback = true;
+  static constexpr bool uses_block_cut_rollback = false;
 
   /**
    * This class stores for a hyperedge and block the correponding data required to

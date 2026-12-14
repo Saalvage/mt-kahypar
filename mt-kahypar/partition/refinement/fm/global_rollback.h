@@ -115,6 +115,8 @@ private:
 
   tbb::enumerable_thread_specific< vec<RecalculationData> > ets_recalc_data;
   vec<CAtomic<uint32_t>> last_recalc_round;
+  // TODO: Consider storing alongside the moves directly.
+  vec<std::pair<HyperedgeWeight, HyperedgeWeight>> block_cut_deltas;
   uint32_t round;
 };
 

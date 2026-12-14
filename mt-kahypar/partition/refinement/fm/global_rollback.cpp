@@ -217,17 +217,24 @@ namespace mt_kahypar {
         const MoveID m_id = tracker.moveOfNode[v];
         Move& m = tracker.getMove(m_id);
 
-        const HyperedgeWeight benefit = Rollback::benefit(phg, e, m_id, m, r);;
-        const HyperedgeWeight penalty = Rollback::penalty(phg, e, m_id, m, r);
+        if constexpr ( Rollback::uses_block_cut_rollback ) {
+          const auto [from_delta, to_delta] = Rollback::blockCutDeltas(phg, e, m_id, m, r);
+          auto& [from_cut, to_cut] = block_cut_deltas[m_id - tracker.firstMoveID];
+          if ( from_delta != 0 ) std::atomic_ref(from_cut).fetch_add(from_delta, std::memory_order::relaxed);
+          if ( to_delta != 0 ) std::atomic_ref(to_cut).fetch_add(to_delta, std::memory_order::relaxed);
+        } else {
+          const HyperedgeWeight benefit = Rollback::benefit(phg, e, m_id, m, r);;
+          const HyperedgeWeight penalty = Rollback::penalty(phg, e, m_id, m, r);
 
-        if ( benefit > 0 ) {
-          // increase gain of v by benefit
-          std::atomic_ref(m.gain).fetch_add(benefit, std::memory_order::relaxed);
-        }
+          if ( benefit > 0 ) {
+            // increase gain of v by benefit
+            std::atomic_ref(m.gain).fetch_add(benefit, std::memory_order::relaxed);
+          }
 
-        if ( penalty > 0 ) {
-          // decrease gain of v by penalty
-          std::atomic_ref(m.gain).fetch_sub(penalty, std::memory_order::relaxed);
+          if ( penalty > 0 ) {
+            // decrease gain of v by penalty
+            std::atomic_ref(m.gain).fetch_sub(penalty, std::memory_order::relaxed);
+          }
         }
       }
     }
@@ -372,6 +379,10 @@ namespace mt_kahypar {
       tracker.moveOrder[m_id].gain = 0;
     });
 
+    if constexpr ( Rollback::uses_block_cut_rollback ) {
+      block_cut_deltas.assign(tracker.numPerformedMoves(), { 0, 0 });
+    }
+
     if (context.refinement.fm.iter_moves_on_recalc) {
       tbb::parallel_for(0U, sharedData.moveTracker.numPerformedMoves(), [&](const MoveID local_move_id) {
         const HypernodeID u = sharedData.moveTracker.moveOrder[local_move_id].node;
@@ -393,6 +404,10 @@ namespace mt_kahypar {
       }
     } else{
       tbb::parallel_for(ID(0), phg.initialNumEdges(), recalculate_and_distribute_for_hyperedge);
+    }
+
+    if constexpr ( Rollback::uses_block_cut_rollback ) {
+      Rollback::computeGains(phg, block_cut_deltas, sharedData.moveTracker.moveOrder);
     }
   }
 

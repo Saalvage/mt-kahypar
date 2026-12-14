@@ -14,9 +14,10 @@ struct PooledVector {
             vec = _pool.back().release();
             _pool.pop_back();
             if (clean) {
-                vec->clear();
+                vec->assign(size, {});
+            } else {
+                vec->resize(size);
             }
-            vec->resize(size);
         }
     }
 

@@ -26,12 +26,12 @@
 
 #pragma once
 
-#include <algorithm>
+#include <utility>
 
 #include "mt-kahypar/datastructures/hypergraph_common.h"
 #include "mt-kahypar/macros.h"
-#include "mt-kahypar/partition/refinement/gains/cut/cut_rollback.h"
-#include "mt-kahypar/partition/refinement/gains/km1/km1_rollback.h"
+#include "mt-kahypar/partition/refinement/gains/soed/soed_rollback.h"
+#include "mt-kahypar/utils/quadratic_delta.h"
 
 namespace mt_kahypar {
 
@@ -42,74 +42,50 @@ namespace mt_kahypar {
  * node u is moved from block V_i to block V_j. Each node in this sequence is moved at most once.
  * Moreover, we assume that all node moves with an index < i are performed before m_i.
  *
- * The parallel gain recomputation algorithm iterates over all hyperedges e \in E in parallel.
- * We then iterate over the pins of e and compute some auxilliary data based on
- * which we then decide if we attribute an increase or reduction by w(e) to a moved pin.
- * This class implements the functions required by the rollback algorithm to recompute all gain values
- * for the connectivity metric.
+ * For Lp (and also related block-cut based metrics) it is not feasible to attribute gains to individual hyperedges.
+ * We therefore track the changes to the block cuts and calculate the gains from them later.
 */
-class L2Rollback {
+class L2Rollback : public SoedRollback {
  public:
-  static constexpr bool supports_parallel_rollback = false;
-  static constexpr bool needs_sequential_rollback = true;
+  static constexpr bool uses_block_cut_rollback = true;
 
-  /**
-   * This class stores for a hyperedge and block the correponding data required to
-   * recompute the gain values. Since the soed metric can be expressed as connectivity
-   * plus cut metric, we use the rollback data of the km1 and cut rollback class.
-   */
-  struct RecalculationData {
-    RecalculationData() { }
+  template<typename PartitionedHypergraph>
+  static std::pair<HyperedgeWeight, HyperedgeWeight> blockCutDeltas(const PartitionedHypergraph& phg,
+                                                                    const HyperedgeID e,
+                                                                    const MoveID m_id,
+                                                                    const Move& m,
+                                                                    const vec<RecalculationData>& r) {
+    const HyperedgeWeight edge_weight = phg.edgeWeight(e);
+    const HypernodeID edge_size = phg.edgeSize(e);
+    const auto& [from_cut, from_km1] = r[m.from];
+    const auto& [to_cut, to_km1] = r[m.to];
+    // See soed_rollback.h for details
+    const bool has_km1_benefit = from_km1.last_out == m_id && from_km1.first_in > m_id && from_km1.remaining_pins == 0;
+    const bool has_cut_penalty = from_cut.first_out == m_id && from_cut.last_in < m_id &&
+      phg.pinCountInPart(e, m.from) + from_cut.moved_out == edge_size;
+    const bool has_km1_penalty = to_km1.first_in == m_id && to_km1.last_out < m_id && to_km1.remaining_pins == 0;
+    const bool has_cut_benefit = to_cut.last_in == m_id && to_cut.first_out > m_id &&
+      phg.pinCountInPart(e, m.to) + to_cut.moved_out == edge_size;
+    return { (has_cut_penalty - has_km1_benefit) * edge_weight, (has_km1_penalty - has_cut_benefit) * edge_weight };
+  }
 
-    void reset() {
-
+  template<typename PartitionedHypergraph>
+  static void computeGains(const PartitionedHypergraph& phg,
+                           const vec<std::pair<HyperedgeWeight, HyperedgeWeight>>& block_cut_deltas,
+                           vec<Move>& moves) {
+    PooledVector<HyperedgeWeight> block_cuts(phg.k());
+    for (PartitionID i = 0; i < phg.k(); ++i) {
+      block_cuts[i] = phg.partSumCutEdgeWeight(i);
     }
-  };
-
-  // Updates the auxilliary data for a node move m with index m_id.
-  static void updateMove(const MoveID m_id,
-                         const Move& m,
-                         vec<RecalculationData>& r) {
-      (void)m_id;
-      (void)m;
-      (void)r;
-      throw 2;
-  }
-
-  // Updates the number of non-moved in a block.
-  static void updateNonMovedPinInBlock(const PartitionID block,
-                                       vec<RecalculationData>& r) {
-      (void)block;
-      (void)r;
-      throw 2;
-  }
-
-  template<typename PartitionedHypergraph>
-  static HyperedgeWeight benefit(const PartitionedHypergraph& phg,
-                                 const HyperedgeID e,
-                                 const MoveID m_id,
-                                 const Move& m,
-                                 vec<RecalculationData>& r) {
-    (void)phg;
-    (void)e;
-    (void)m_id;
-    (void)m;
-    (void)r;
-    throw 2;
-  }
-
-  template<typename PartitionedHypergraph>
-  static HyperedgeWeight penalty(const PartitionedHypergraph& phg,
-                                 const HyperedgeID e,
-                                 const MoveID m_id,
-                                 const Move& m,
-                                 vec<RecalculationData>& r) {
-    (void)phg;
-    (void)e;
-    (void)m_id;
-    (void)m;
-    (void)r;
-    throw 2;
+    for (size_t i = block_cut_deltas.size(); i > 0; --i) {
+      Move& m = moves[i - 1];
+      if (m.isValid()) {  // skip locally reverted moves
+        const auto& [from_delta, to_delta] = block_cut_deltas[i - 1];
+        m.gain = quadratic_delta(block_cuts[m.from], -from_delta) + quadratic_delta(block_cuts[m.to], -to_delta);
+        block_cuts[m.from] -= from_delta;
+        block_cuts[m.to] -= to_delta;
+      }
+    }
   }
 };
 

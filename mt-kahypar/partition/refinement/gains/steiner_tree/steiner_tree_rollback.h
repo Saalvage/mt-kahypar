@@ -52,6 +52,7 @@ class SteinerTreeRollback {
  public:
   static constexpr bool supports_parallel_rollback = false;
   static constexpr bool needs_sequential_rollback = false;
+  static constexpr bool uses_block_cut_rollback = false;
 
   struct RecalculationData {
     void reset() { /** Do nothing */ }
