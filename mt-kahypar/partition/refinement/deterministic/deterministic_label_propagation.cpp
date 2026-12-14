@@ -172,7 +172,7 @@ namespace mt_kahypar {
       }
       return my_gain;
     };
-    return tbb::parallel_reduce(range, 0, accum, std::plus<>());
+    return tbb::parallel_reduce(range, Gain(0), accum, std::plus<>());
   }
 
   template<typename PartitionedHypergraph>

@@ -131,7 +131,7 @@ void DeterministicJetRefiner<GraphAndGainTypes>::runJetRounds(PartitionedHypergr
             }
             return my_gain;
         };
-        Gain gain = tbb::parallel_reduce(range, 0, accum, std::plus<>());
+        Gain gain = tbb::parallel_reduce(range, Gain(0), accum, std::plus<>());
         current_metrics.quality -= gain;
         current_metrics.imbalance = metrics::imbalance(phg, _context);
 
