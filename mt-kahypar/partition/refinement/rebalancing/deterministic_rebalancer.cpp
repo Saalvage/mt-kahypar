@@ -50,8 +50,8 @@ namespace impl {
 
 static constexpr size_t ABSOLUTE_MAX_ROUNDS = 30;
 
-static float transformGain(Gain gain_, HypernodeWeight wu) {
-  float gain = gain_;
+static FloatGain transformGain(Gain gain_, HypernodeWeight wu) {
+  FloatGain gain = gain_;
   if (gain > 0) {
     gain /= wu;
   } else if (gain < 0) {

@@ -40,22 +40,22 @@
 namespace mt_kahypar {
 
 namespace rebalancer {
-  using AtomicFloat = parallel::AtomicWrapper<float>;
+  using AtomicFloatGain = parallel::AtomicWrapper<FloatGain>;
 
   struct GuardedPQ {
     GuardedPQ(PosT *handles, size_t num_nodes) : pq(handles, num_nodes) { }
 
     SpinLock lock;
-    ds::MaxHeap<float, HypernodeID> pq;
-    AtomicFloat top_key = AtomicFloat(std::numeric_limits<float>::lowest());
+    ds::MaxHeap<FloatGain, HypernodeID> pq;
+    AtomicFloatGain top_key = AtomicFloatGain(std::numeric_limits<FloatGain>::lowest());
 
     void reset() {
       pq.clear();
-      top_key.store(std::numeric_limits<float>::lowest(), std::memory_order_relaxed);
+      top_key.store(std::numeric_limits<FloatGain>::lowest(), std::memory_order_relaxed);
     }
 
     void updateKey() {
-      top_key.store(pq.empty() ? std::numeric_limits<float>::lowest() : pq.topKey(), std::memory_order_relaxed);
+      top_key.store(pq.empty() ? std::numeric_limits<FloatGain>::lowest() : pq.topKey(), std::memory_order_relaxed);
     }
   };
 

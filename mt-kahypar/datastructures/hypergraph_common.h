@@ -63,6 +63,7 @@ using HyperedgeWeight = int32_t;
 #endif
 using PartitionID = int32_t;
 using Gain = HyperedgeWeight;
+using FloatGain = double;
 
 using ArcWeight = double;
 

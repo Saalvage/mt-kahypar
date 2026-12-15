@@ -39,8 +39,8 @@ namespace mt_kahypar {
 
 namespace impl {
 
-  float transformGain(Gain gain_, HypernodeWeight wu) {
-    float gain = gain_;
+  FloatGain transformGain(Gain gain_, HypernodeWeight wu) {
+    FloatGain gain = gain_;
     if (gain > 0) {
       gain *= wu;
     } else if (gain < 0) {
@@ -50,7 +50,7 @@ namespace impl {
   }
 
   template<typename PartitionedHypergraph, typename GainCache>
-  std::pair<PartitionID, float> computeBestTargetBlock(
+  std::pair<PartitionID, FloatGain> computeBestTargetBlock(
           const PartitionedHypergraph& phg, const Context& context, const GainCache& gain_cache,
           HypernodeID u, PartitionID from) {
     const HypernodeWeight wu = phg.nodeWeight(u);
@@ -87,7 +87,7 @@ namespace impl {
   }
 
   template<typename PartitionedHypergraph, typename GainCache>
-  std::pair<PartitionID, float> bestOfThree(
+  std::pair<PartitionID, FloatGain> bestOfThree(
           const PartitionedHypergraph& phg, const Context& context, const GainCache& gain_cache,
           HypernodeID u, PartitionID from, std::array<PartitionID, 3> parts) {
     const HypernodeWeight wu = phg.nodeWeight(u);
@@ -153,7 +153,7 @@ namespace impl {
 
 
     void recomputeTopGainMove(HypernodeID v, const Move& move /* of the neighbor */) {
-      float gain = 0;
+      FloatGain gain = 0;
       PartitionID newTarget = kInvalidPartition;
       const PartitionID designatedTargetV = _target_part[v].load(std::memory_order_relaxed);
       if (_context.partition.k < 4 || designatedTargetV == move.from || designatedTargetV == move.to) {
@@ -167,7 +167,7 @@ namespace impl {
 
     enum class CandidateStatus { ACQUIRED, UPDATED, LOCK_FAILED };
 
-    CandidateStatus checkCandidate(HypernodeID u, float& gain_in_pq, PartitionID& new_target) {
+    CandidateStatus checkCandidate(HypernodeID u, FloatGain& gain_in_pq, PartitionID& new_target) {
       if (!_node_state[u].tryLock()) return CandidateStatus::LOCK_FAILED;
 
       const PartitionID from = _phg.partID(u);
@@ -191,7 +191,7 @@ namespace impl {
       auto& pq = gpq.pq;
 
       HypernodeID node = pq.top();
-      float gain_in_pq = pq.topKey();
+      FloatGain gain_in_pq = pq.topKey();
       PartitionID new_target = kInvalidPartition;
       const CandidateStatus status = checkCandidate(node, gain_in_pq, new_target);
 
@@ -224,7 +224,7 @@ namespace impl {
         // could also check for top key. would want to distinguish tries that failed due to high contention
         // vs approaching the end
         if (_pqs[best_id].pq.empty()) {
-          _pqs[best_id].top_key.store(std::numeric_limits<float>::lowest(), std::memory_order_relaxed);
+          _pqs[best_id].top_key.store(std::numeric_limits<FloatGain>::lowest(), std::memory_order_relaxed);
           _pqs[best_id].lock.unlock();
           continue;
         }
@@ -235,10 +235,10 @@ namespace impl {
       }
 
       while (true) {
-        float best_key = std::numeric_limits<float>::lowest();
+        FloatGain best_key = std::numeric_limits<FloatGain>::lowest();
         int best_id = -1;
         for (size_t i = 0; i < _pqs.size(); ++i) {
-          float current_key = _pqs[i].top_key.load(std::memory_order_relaxed);
+          FloatGain current_key = _pqs[i].top_key.load(std::memory_order_relaxed);
           if (current_key > best_key) {
             best_key = current_key;
             best_id = i;
@@ -249,9 +249,9 @@ namespace impl {
         auto& best_pq = _pqs[best_id];
         if (!best_pq.lock.tryLock()) continue;
         if (best_pq.pq.empty()) {
-          if (best_key != std::numeric_limits<float>::lowest()) {
+          if (best_key != std::numeric_limits<FloatGain>::lowest()) {
             // this is a safeguard to avoid an endless loop in case the key of an empty PQ has not been updated correctly
-            best_pq.top_key.store(std::numeric_limits<float>::lowest(), std::memory_order_relaxed);
+            best_pq.top_key.store(std::numeric_limits<FloatGain>::lowest(), std::memory_order_relaxed);
           }
           best_pq.lock.unlock();
           continue;
@@ -425,7 +425,7 @@ namespace impl {
                     } else {
                       new_gain_int = _gain_cache.recomputeBenefitTerm(phg, v, to) - _gain_cache.penaltyTerm(v, phg.partID(v));
                     }
-                    float new_gain = impl::transformGain(new_gain_int, phg.nodeWeight(v));
+                    FloatGain new_gain = impl::transformGain(new_gain_int, phg.nodeWeight(v));
                     pq.adjustKey(v, new_gain);
                   } else {
                     pq.remove(v);

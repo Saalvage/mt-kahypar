@@ -42,7 +42,7 @@ namespace rebalancer {
 struct RebalancingMove {
     HypernodeID hn;
     PartitionID to;
-    float priority;
+    FloatGain priority;
     HypernodeWeight weight;
 };
 }  // namespace rebalancer
