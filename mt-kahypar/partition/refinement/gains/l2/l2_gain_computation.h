@@ -100,7 +100,7 @@ class L2GainComputation : public GainComputationBase<L2GainComputation, L2Attrib
         tmp_scores[p] += incident_weight;
       }
 
-      for (PartitionID p = from + 1; p < phg.k(); ++p) {
+      for (PartitionID p = from + 1; p < _context.partition.k; ++p) {
         tmp_scores[p] += incident_weight;
       }
     } else {
