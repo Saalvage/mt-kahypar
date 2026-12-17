@@ -124,7 +124,7 @@ void RepairEmptyBlocks<GraphAndGainTypes>::computeBestMovesBlockIndependent(Part
 
       // skip weight zero nodes and if it is the only node in the block
       const HypernodeWeight hn_weight = phg.nodeWeight(hn);
-      if (hn_weight == 0 || hn_weight == phg.partWeight(from)) return;
+      if (hn_weight == 0 || hn_weight == phg.partWeight(from) || phg.isFixed(hn)) return;
 
       // In case of independent blocks, we only need to compute the isolated block gain,
       // which is equal to the gain for any empty target block.
@@ -167,7 +167,7 @@ void RepairEmptyBlocks<GraphAndGainTypes>::computeBestMovesIndividualBlockGains(
     const HypernodeWeight hn_weight = phg.nodeWeight(hn);
 
     // skip weight zero nodes and if it is the only node in the block
-    if (hn_weight == 0 || hn_weight == phg.partWeight(from)) return;
+    if (hn_weight == 0 || hn_weight == phg.partWeight(from) || phg.isFixed(hn)) return;
 
     // deterministically determine a target block for each node by hashing it
     hashing::SimpleIntHash<uint32_t> sih;
