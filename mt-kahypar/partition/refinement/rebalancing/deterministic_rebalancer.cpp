@@ -123,7 +123,8 @@ rebalancer::RebalancingMove DeterministicRebalancer<GraphAndGainTypes>::computeG
   Gain isolated_block_gain = 0;
   _gain_computation.precomputeGains(phg, hn, tmp_scores, isolated_block_gain, true);
 
-  Gain best_gain = isolated_block_gain;
+  Gain best_gain = GainComputation::benefits_from_non_adjacent_blocks ?
+    std::numeric_limits<Gain>::max() : isolated_block_gain;
   PartitionID best_target = kInvalidPartition;
   for (const auto& entry : tmp_scores) {
     const PartitionID to = entry.key;
